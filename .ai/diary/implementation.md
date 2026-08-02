@@ -1,2 +1,4 @@
 - Plan the initial Python project setup with a minimal `src/game_studio` package, Streamlit entry point and testable health-check logic.
 - Keep the first vertical slice limited to install, lint, format, test and UI smoke-check documentation without adding workflow, LLM or generated-game features.
+- Plan the first Gemini-only LLM configuration slice with typed model profiles, centralized model options, environment-based API key loading, and a bounded connection-test service.
+- Add a Streamlit Settings page plan that keeps selections in session state for the MVP and keeps provider initialization/error translation outside the UI.

@@ -9,7 +9,6 @@ def main() -> None:
     """Render the Streamlit application."""
     status = get_health_status()
 
-    st.set_page_config(page_title="Agent Game Studio")
     st.title("Agent Game Studio")
 
     if status.healthy:
