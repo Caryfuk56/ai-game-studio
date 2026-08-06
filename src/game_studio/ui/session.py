@@ -10,6 +10,8 @@ from game_studio.config.llm import DEFAULT_MODEL_SELECTION
 from game_studio.domain.llm import LlmModelSelection, ModelProfile
 
 LLM_MODEL_SELECTION_KEY = "llm_model_selection"
+OPEN_PROJECT_ID_KEY = "open_project_id"
+LAST_PROJECT_RESULT_KEY = "last_project_result"
 
 
 def get_model_selection_state(
@@ -46,3 +48,38 @@ def set_model_for_profile(
     selection = LlmModelSelection.model_validate(values)
     state[LLM_MODEL_SELECTION_KEY] = selection
     return selection
+
+
+def set_open_project_id(
+    project_id: str,
+    session_state: MutableMapping[str, Any] | None = None,
+) -> None:
+    """Store the project ID selected in the UI."""
+    state = session_state if session_state is not None else st.session_state
+    state[OPEN_PROJECT_ID_KEY] = project_id
+
+
+def get_open_project_id(
+    session_state: MutableMapping[str, Any] | None = None,
+) -> str | None:
+    """Return the UI-selected project ID, if any."""
+    state = session_state if session_state is not None else st.session_state
+    value = state.get(OPEN_PROJECT_ID_KEY)
+    return value if isinstance(value, str) else None
+
+
+def set_last_project_result(
+    result: Any,
+    session_state: MutableMapping[str, Any] | None = None,
+) -> None:
+    """Store the last transient project workflow result for UI rerenders."""
+    state = session_state if session_state is not None else st.session_state
+    state[LAST_PROJECT_RESULT_KEY] = result
+
+
+def get_last_project_result(
+    session_state: MutableMapping[str, Any] | None = None,
+) -> Any | None:
+    """Return the last transient project workflow result."""
+    state = session_state if session_state is not None else st.session_state
+    return state.get(LAST_PROJECT_RESULT_KEY)

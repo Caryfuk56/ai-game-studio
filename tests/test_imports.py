@@ -17,5 +17,18 @@ def test_llm_modules_import() -> None:
     assert importlib.import_module("game_studio.ui.settings_page")
 
 
+def test_project_workflow_modules_import() -> None:
+    assert importlib.import_module("game_studio.config.project")
+    assert importlib.import_module("game_studio.domain.project")
+    assert importlib.import_module("game_studio.validation.project")
+    assert importlib.import_module("game_studio.services.director")
+    assert importlib.import_module("game_studio.services.brief_markdown")
+    assert importlib.import_module("game_studio.services.project_storage")
+    assert importlib.import_module("game_studio.services.project_workflow")
+    assert importlib.import_module("game_studio.ui.new_project_page")
+    assert importlib.import_module("game_studio.ui.projects_page")
+    assert importlib.import_module("game_studio.ui.project_workspace_page")
+
+
 def test_streamlit_entry_point_imports_without_starting_server() -> None:
     assert importlib.import_module("app")

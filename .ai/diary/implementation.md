@@ -2,3 +2,5 @@
 - Keep the first vertical slice limited to install, lint, format, test and UI smoke-check documentation without adding workflow, LLM or generated-game features.
 - Plan the first Gemini-only LLM configuration slice with typed model profiles, centralized model options, environment-based API key loading, and a bounded connection-test service.
 - Add a Streamlit Settings page plan that keeps selections in session state for the MVP and keeps provider initialization/error translation outside the UI.
+- Plan the first non-LangGraph project brief workflow with Director structured intake, JSON project metadata, a registry, safe workspace storage, and deterministic Markdown rendering.
+- Add Streamlit page planning for New Project, Projects, and an initial project workspace while keeping filesystem, Director, and status-transition logic outside the UI.

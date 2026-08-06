@@ -59,6 +59,55 @@ Open the Settings page from the Streamlit navigation to view Gemini
 configuration, choose predefined models for the reasoning, standard, and cheap
 profiles, and run the Gemini connection check. The API key value is never shown.
 
+## Create Projects
+
+Open `New Project` and describe the computer game you want to create. The
+application validates the request before sending it to the Director. If the
+request is usable, the Director creates a structured project brief and the
+application renders it as Markdown.
+
+Project files are stored locally:
+
+```text
+workspaces/
+└── projects/
+    └── <project-id>/
+        ├── project.json
+        ├── studio/
+        │   └── project-brief.md
+        ├── repository/
+        └── logs/
+```
+
+The project registry lives at:
+
+```text
+workspaces/projects.json
+```
+
+The registry stores only listing metadata, such as project ID, title, status,
+directory name, and timestamps. Complete generated documents stay inside the
+project workspace.
+
+Brief statuses:
+
+- `needs_clarification`: the idea is a plausible game, but the Director needs
+  more information.
+- `accepted`: the project brief is sufficient for the next studio phase.
+- `rejected`: the request is not usable for this studio workflow.
+
+When clarification is needed, add feedback on the New Project or project
+workspace page. The Director receives the original request, current structured
+brief, previous feedback, and new feedback. Brief revision attempts are bounded
+to keep the MVP workflow controlled.
+
+Open `Projects` to see existing local projects and open a project workspace.
+The initial workspace renders only the Project brief document and supports brief
+revision feedback when the project still needs clarification.
+
+Project metadata is local JSON storage for a single-user MVP. It is not intended
+for concurrent multi-user editing.
+
 ## Validate
 
 Run the test suite:
