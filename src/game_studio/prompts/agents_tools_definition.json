@@ -1,0 +1,274 @@
+{
+  "capabilities": [
+    {
+      "name": "project_planner",
+      "type": "agent",
+      "description": "Creates the high-level project execution plan from an approved project brief and the available studio capabilities.",
+      "relative_path": "planning/project_planner.md",
+      "when_to_use": [
+        "An approved project brief exists and production-plan.json does not exist."
+      ],
+      "when_not_to_use": [
+        "The project plan already exists and is approved."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "capability-registry.json"
+      ],
+      "outputs": [
+        "production-plan.json"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "project_plan_reviewer",
+      "type": "agent",
+      "description": "Reviews the project plan for completeness, consistency with the approved brief, sensible ordering, appropriate scope and correct use of available studio capabilities.",
+      "relative_path": "planning/project_plan_reviewer.md",
+      "when_to_use": [
+        "A new or revised production-plan.json has been created."
+      ],
+      "when_not_to_use": [
+        "No project plan exists."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "production-plan.json",
+        "capability-registry.json"
+      ],
+      "outputs": [
+        "project-plan-review.md"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "game_designer",
+      "type": "agent",
+      "description": "Transforms the approved project brief into a concrete game design including player role, core loop, rules, mechanics, progression and win or lose conditions.",
+      "relative_path": "design/game_designer.md",
+      "when_to_use": [
+        "The project requires detailed gameplay rules and mechanics before implementation."
+      ],
+      "when_not_to_use": [
+        "The approved project plan explicitly determines that the brief already contains sufficient game-design detail."
+      ],
+      "inputs": [
+        "project-brief.md"
+      ],
+      "outputs": [
+        "game-design.md"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "technical_architect",
+      "type": "agent",
+      "description": "Selects the technology stack and designs the technical architecture required to implement the approved game design.",
+      "relative_path": "technical/technical_architect.md",
+      "when_to_use": [
+        "The project requires an implementation architecture or technology selection."
+      ],
+      "when_not_to_use": [
+        "No software implementation is required."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "game-design.md"
+      ],
+      "outputs": [
+        "technical-design.md"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "art_director",
+      "type": "agent",
+      "description": "Defines the visual direction of the game and decides whether dedicated visual assets are required.",
+      "relative_path": "art/art_director.md",
+      "when_to_use": [
+        "The game requires visual-style decisions, colors, typography, sprites, backgrounds or other visual assets."
+      ],
+      "when_not_to_use": [
+        "Visual treatment is trivial and can be fully satisfied by existing UI or rendering primitives."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "game-design.md"
+      ],
+      "outputs": [
+        "visual-design.md"
+      ],
+      "model_profile": "standard"
+    },
+    {
+      "name": "level_designer",
+      "type": "agent",
+      "description": "Designs authored levels, maps, encounters, spawn layouts or spatial puzzle structures.",
+      "relative_path": "design/level_designer.md",
+      "when_to_use": [
+        "The game contains levels, maps, encounters, rooms or spatial puzzles that require authored structure."
+      ],
+      "when_not_to_use": [
+        "The game uses a single fixed playfield or has no meaningful level structure."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "game-design.md",
+        "technical-design.md"
+      ],
+      "outputs": [
+        "level-design.md"
+      ],
+      "model_profile": "standard"
+    },
+    {
+      "name": "task_planner",
+      "type": "agent",
+      "description": "Converts an approved project milestone or technical design into small executable implementation tasks for the coding workflow.",
+      "relative_path": "development/task_planner.md",
+      "when_to_use": [
+        "A project milestone is ready for software implementation."
+      ],
+      "when_not_to_use": [
+        "Required design or architecture inputs are still missing or unapproved."
+      ],
+      "inputs": [
+        "production-plan.json",
+        "game-design.md",
+        "technical-design.md",
+        "visual-design.md",
+        "level-design.md"
+      ],
+      "outputs": [
+        "implementation tasks"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "code_workflow",
+      "type": "workflow",
+      "description": "Executes an implementation task through coding, automated checks, review and bounded repair iterations.",
+      "relative_path": "workflows/code_workflow.md",
+      "when_to_use": [
+        "An approved implementation task is ready to be executed."
+      ],
+      "when_not_to_use": [
+        "The task has not been planned or required inputs are missing."
+      ],
+      "inputs": [
+        "implementation task",
+        "project repository"
+      ],
+      "outputs": [
+        "implemented code",
+        "test results",
+        "review result"
+      ]
+    },
+    {
+      "name": "qa_workflow",
+      "type": "workflow",
+      "description": "Runs deterministic quality checks such as build, lint, unit tests, application startup and browser-based test scenarios.",
+      "relative_path": "workflows/qa_workflow.md",
+      "when_to_use": [
+        "A runnable implementation exists and must be verified."
+      ],
+      "when_not_to_use": [
+        "The project is not yet runnable."
+      ],
+      "inputs": [
+        "project repository",
+        "test scenarios"
+      ],
+      "outputs": [
+        "qa-results.json",
+        "logs",
+        "screenshots when applicable"
+      ]
+    },
+    {
+      "name": "qa_reviewer",
+      "type": "agent",
+      "description": "Evaluates QA results and the implemented game against the approved project brief, game design and acceptance criteria.",
+      "relative_path": "qa/qa_reviewer.md",
+      "when_to_use": [
+        "Automated QA has completed and semantic evaluation of the result is required."
+      ],
+      "when_not_to_use": [
+        "Automated QA has not produced results."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "game-design.md",
+        "production-plan.json",
+        "qa-results.json"
+      ],
+      "outputs": [
+        "qa-report.md"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "asset_generation",
+      "type": "workflow",
+      "description": "Creates or processes visual assets requested by the approved visual design.",
+      "relative_path": "workflows/asset_generation.md",
+      "when_to_use": [
+        "visual-design.md explicitly requires generated or processed visual assets."
+      ],
+      "when_not_to_use": [
+        "The game can use CSS, Canvas primitives, text, existing assets or other asset-free rendering."
+      ],
+      "inputs": [
+        "visual-design.md"
+      ],
+      "outputs": [
+        "generated assets",
+        "asset manifest"
+      ]
+    },
+    {
+      "name": "git",
+      "type": "tool",
+      "description": "Performs controlled Git operations inside the game project repository.",
+      "relative_path": "tools/git.md",
+      "when_to_use": [
+        "The workflow needs repository initialization, status inspection, commits, branches or diffs."
+      ],
+      "when_not_to_use": [
+        "The requested operation would affect files outside the active game project repository."
+      ],
+      "capabilities": [
+        "init_repository",
+        "get_status",
+        "get_diff",
+        "create_branch",
+        "commit",
+        "checkout"
+      ]
+    },
+    {
+      "name": "messenger",
+      "type": "tool",
+      "description": "Creates consistent user-facing system messages describing workflow progress, required actions, successes, warnings and failures.",
+      "relative_path": "tools/messenger.md",
+      "when_to_use": [
+        "The workflow needs to inform the user about progress or request a human action."
+      ],
+      "when_not_to_use": [
+        "The information belongs only in technical logs and does not require user attention."
+      ],
+      "capabilities": [
+        "info",
+        "success",
+        "warning",
+        "error",
+        "approval_required",
+        "progress"
+      ],
+      "outputs": [
+        "user-facing message"
+      ]
+    }
+  ]
+}

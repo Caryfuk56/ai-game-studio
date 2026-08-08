@@ -6,3 +6,5 @@
 - Add Streamlit page planning for New Project, Projects, and an initial project workspace while keeping filesystem, Director, and status-transition logic outside the UI.
 - Plan persistent workspace-root settings, independent project Git repositories, and Project Brief frontmatter/approval lifecycle.
 - Rename the current intake agent to `project_brief_creator` and keep the future Director workflow explicitly out of scope.
+- Plan the first LangGraph production-planning workflow from an approved Project Brief through reviewed draft, human approval, and approved-plan Git commit.
+- Reuse the existing project message model through a deterministic Messenger helper instead of adding a parallel message system.

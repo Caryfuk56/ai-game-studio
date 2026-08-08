@@ -34,6 +34,37 @@ def commit_all(project_path: Path, message: str) -> GitCommandResult:
     return _run_git(("git", "commit", "-m", message), project_path)
 
 
+def get_current_branch(project_path: Path) -> GitCommandResult:
+    """Return the current Git branch using a trusted command."""
+    return _run_git(("git", "branch", "--show-current"), project_path)
+
+
+def get_status(project_path: Path) -> GitCommandResult:
+    """Return porcelain Git status using a trusted command."""
+    return _run_git(("git", "status", "--porcelain"), project_path)
+
+
+def repository_exists(project_path: Path) -> GitCommandResult:
+    """Return whether the path is inside a Git work tree."""
+    return _run_git(("git", "rev-parse", "--is-inside-work-tree"), project_path)
+
+
+def is_clean(project_path: Path) -> GitCommandResult:
+    """Return success only when the Git work tree is clean."""
+    status_result = get_status(project_path)
+    if not status_result.success:
+        return status_result
+    if status_result.stdout.strip():
+        return GitCommandResult(
+            success=False,
+            command=status_result.command,
+            return_code=status_result.return_code,
+            stdout=status_result.stdout,
+            stderr="Git working tree has uncommitted changes.",
+        )
+    return status_result
+
+
 def _run_git(command: tuple[str, ...], cwd: Path) -> GitCommandResult:
     try:
         completed = subprocess.run(

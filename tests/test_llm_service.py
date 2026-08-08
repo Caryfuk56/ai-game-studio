@@ -102,3 +102,51 @@ def test_timeout_errors_are_temporary(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.status is ConnectionStatus.TEMPORARY_ERROR
     assert result.profile is ModelProfile.STANDARD
     assert result.model == "gemini-3.6-flash"
+
+
+def test_get_model_uses_generation_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llm_config, "load_environment", lambda: None)
+    monkeypatch.setenv(llm_config.GOOGLE_API_KEY_ENV_VAR, FAKE_API_KEY)
+    calls = []
+
+    def fake_create(model_name, api_key, *, timeout_seconds, max_retries):  # noqa: ANN001
+        calls.append((model_name, api_key, timeout_seconds, max_retries))
+        return FakeModel()
+
+    monkeypatch.setattr(llm_service, "_create_gemini_model", fake_create)
+
+    model = llm_service.get_model(ModelProfile.REASONING)
+
+    assert isinstance(model, FakeModel)
+    assert calls == [
+        (
+            "gemini-3.6-flash",
+            FAKE_API_KEY,
+            llm_service.GENERATION_TIMEOUT_SECONDS,
+            llm_service.GENERATION_MAX_RETRIES,
+        )
+    ]
+
+
+def test_connection_check_uses_short_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llm_config, "load_environment", lambda: None)
+    monkeypatch.setenv(llm_config.GOOGLE_API_KEY_ENV_VAR, FAKE_API_KEY)
+    calls = []
+
+    def fake_create(model_name, api_key, *, timeout_seconds, max_retries):  # noqa: ANN001
+        calls.append((model_name, api_key, timeout_seconds, max_retries))
+        return FakeModel()
+
+    monkeypatch.setattr(llm_service, "_create_gemini_model", fake_create)
+
+    result = llm_service.test_connection()
+
+    assert result.success is True
+    assert calls == [
+        (
+            "gemini-3.5-flash-lite",
+            FAKE_API_KEY,
+            llm_service.CONNECTION_TIMEOUT_SECONDS,
+            llm_service.CONNECTION_MAX_RETRIES,
+        )
+    ]

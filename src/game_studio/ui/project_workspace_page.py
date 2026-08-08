@@ -1,18 +1,31 @@
 """Streamlit project workspace page."""
 
 import streamlit as st
+from pydantic import ValidationError
 
+from game_studio.domain.production_plan import (
+    ProductionPlanApprovalStatus,
+    ProductionPlanDocument,
+)
 from game_studio.domain.project import (
     BriefAnalysisStatus,
     BriefApprovalStatus,
     MessageType,
+)
+from game_studio.services.production_planning_workflow import (
+    approve_production_plan,
+    start_production_planning,
 )
 from game_studio.services.project_workflow import (
     approve_project_brief,
     open_project,
     revise_project_brief,
 )
-from game_studio.ui.session import get_open_project_id, refresh_project_navigation_cache
+from game_studio.ui.session import (
+    get_model_selection_state,
+    get_open_project_id,
+    refresh_project_navigation_cache,
+)
 
 
 def render_project_workspace_page() -> None:
@@ -39,17 +52,49 @@ def render_project_workspace_page() -> None:
     document, messages = st.columns([1, 3])
     with document:
         st.subheader("Documents")
-        st.radio("Document", ["Project brief"], label_visibility="collapsed")
+        document_options = ["Project brief"]
+        if result.production_plan_json is not None:
+            document_options.append("Production plan")
+        selected_document = st.radio(
+            "Document", document_options, label_visibility="collapsed"
+        )
     with messages:
         st.subheader("Selected document")
-        st.markdown(result.brief_markdown or "_Project brief not found._")
+        if selected_document == "Production plan":
+            _render_production_plan(result.production_plan_json)
+        else:
+            st.markdown(result.brief_markdown or "_Project brief not found._")
 
     st.divider()
     st.subheader("Command / feedback")
     if project.project_brief.approval_status is BriefApprovalStatus.APPROVED:
         st.caption("Brief revision is not available for approved documents.")
-        if st.button("Send to Director"):
-            st.info("Director workflow is not implemented in this milestone.")
+        if project.production_plan is None:
+            if st.button("Send to Director"):
+                with st.spinner("Creating production plan..."):
+                    updated = start_production_planning(
+                        project.project_id,
+                        model_selection=get_model_selection_state(),
+                    )
+                for message in updated.messages:
+                    _render_message(message)
+                if updated.success:
+                    refresh_project_navigation_cache()
+                    st.rerun()
+        elif project.production_plan.approval_status == (
+            ProductionPlanApprovalStatus.APPROVED.value
+        ):
+            if st.button("Start Production"):
+                st.info("Production execution is not implemented in this milestone.")
+        else:
+            if st.button("Approve Production Plan"):
+                updated = approve_production_plan(project.project_id)
+                for message in updated.messages:
+                    _render_message(message)
+                if updated.success:
+                    refresh_project_navigation_cache()
+                    st.rerun()
+            st.button("Start Production", disabled=True)
     elif project.project_brief.analysis_status is BriefAnalysisStatus.ACCEPTED:
         if st.button("Accept"):
             updated = approve_project_brief(project.project_id)
@@ -92,3 +137,39 @@ def _render_message(message) -> None:  # noqa: ANN001
         st.success(message.text)
     else:
         st.info(message.text)
+
+
+def _render_production_plan(raw_json: str | None) -> None:
+    if raw_json is None:
+        st.info("No production plan has been created yet.")
+        return
+    try:
+        document = ProductionPlanDocument.model_validate_json(raw_json)
+    except (ValidationError, ValueError):
+        st.error("Production plan could not be read.")
+        return
+
+    st.write(f"Review: {document.review_status.value}")
+    st.write(f"Approval: {document.approval_status.value}")
+    st.markdown(f"### {document.plan.project.title}")
+    st.write(document.plan.project.summary)
+
+    st.markdown("#### Milestones")
+    for milestone in document.plan.milestones:
+        st.markdown(f"**{milestone.id}: {milestone.name}**")
+        st.write(milestone.description)
+
+    st.markdown("#### Tasks")
+    for task in document.plan.tasks:
+        st.markdown(f"**{task.id}: {task.name}**")
+        st.write(task.description)
+        st.caption(
+            "Capabilities: "
+            + ", ".join(task.recommended_capabilities)
+            + f" | Status: {task.status.value}"
+        )
+
+    if document.review.findings:
+        st.markdown("#### Review Findings")
+        for finding in document.review.findings:
+            st.write(f"{finding.severity.value}: {finding.message}")

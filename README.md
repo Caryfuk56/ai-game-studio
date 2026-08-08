@@ -130,8 +130,27 @@ Projects also appear in the Streamlit navigation from the cached registry. The
 initial workspace renders only the Project Brief document and supports brief
 revision feedback while the document is still a draft.
 
-After approval, the `Send to Director` button is enabled as a placeholder for a
-future milestone. It does not start Director orchestration yet.
+After approval, the `Send to Director` button starts the first production
+planning workflow. This workflow validates the project state, loads the studio
+capability registry from `src/game_studio/prompts/agents_tools_definition.json`,
+asks the project planner to create `studio/production-plan.json`, runs the
+project plan reviewer, and waits for human approval.
+
+The planner must use only capabilities listed in the registry. In this
+milestone, the registry capability is `project_planner`; the workflow does not
+create or run later agents such as Game Designer, Technical Architect, Code
+Workflow, or QA Workflow.
+
+The plan reviewer can request changes. Review iterations are bounded, and the
+workflow stops visibly if the limit is reached. Routine progress messages are
+created deterministically by the shared Messenger helper and stored in the
+project messages list; no LLM is used for status text.
+
+Approving the production plan updates project metadata, appends a short
+project-local diary entry under `studio/`, and commits the approved plan with
+the Git message `Approve production plan`. The `Start Production` control is
+shown only after approval, but actual production execution is still out of scope
+for this milestone.
 
 Project metadata is local JSON storage for a single-user MVP. It is not intended
 for concurrent multi-user editing.

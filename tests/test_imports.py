@@ -20,8 +20,11 @@ def test_llm_modules_import() -> None:
 def test_project_workflow_modules_import() -> None:
     assert importlib.import_module("game_studio.config.project")
     assert importlib.import_module("game_studio.domain.project")
+    assert importlib.import_module("game_studio.domain.capabilities")
+    assert importlib.import_module("game_studio.domain.production_plan")
     assert importlib.import_module("game_studio.domain.settings")
     assert importlib.import_module("game_studio.validation.project")
+    assert importlib.import_module("game_studio.validation.production_plan")
     assert importlib.import_module("game_studio.services.project_brief_creator")
     assert importlib.import_module("game_studio.services.brief_markdown")
     assert importlib.import_module("game_studio.services.git")
@@ -36,3 +39,9 @@ def test_project_workflow_modules_import() -> None:
 
 def test_streamlit_entry_point_imports_without_starting_server() -> None:
     assert importlib.import_module("app")
+    assert importlib.import_module("game_studio.services.capability_registry")
+    assert importlib.import_module("game_studio.services.messenger")
+    assert importlib.import_module("game_studio.services.production_planner")
+    assert importlib.import_module("game_studio.services.project_plan_reviewer")
+    assert importlib.import_module("game_studio.services.production_planning_workflow")
+    assert importlib.import_module("game_studio.graph.production_planning")

@@ -15,10 +15,10 @@ def test_model_profiles_are_stable() -> None:
 
 def test_supported_models_are_centralized() -> None:
     assert llm_config.get_supported_model_ids() == (
-        "gemini-3.1-pro",
         "gemini-3.6-flash",
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
+        "gemini-3.1-pro-preview",
     )
     assert [option.model_id for option in llm_config.get_model_options()] == list(
         llm_config.get_supported_model_ids()
@@ -26,7 +26,7 @@ def test_supported_models_are_centralized() -> None:
 
 
 def test_default_profile_resolution() -> None:
-    assert llm_config.resolve_model_name(ModelProfile.REASONING) == "gemini-3.1-pro"
+    assert llm_config.resolve_model_name(ModelProfile.REASONING) == "gemini-3.6-flash"
     assert llm_config.resolve_model_name(ModelProfile.STANDARD) == "gemini-3.6-flash"
     assert llm_config.resolve_model_name(ModelProfile.CHEAP) == "gemini-3.5-flash-lite"
 

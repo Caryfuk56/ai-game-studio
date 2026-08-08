@@ -15,6 +15,8 @@ from game_studio.domain.llm import (
 CONNECTION_TEST_PROMPT = "Reply with OK."
 CONNECTION_TIMEOUT_SECONDS = 20
 CONNECTION_MAX_RETRIES = 1
+GENERATION_TIMEOUT_SECONDS = 120
+GENERATION_MAX_RETRIES = 2
 
 
 class InvokableModel(Protocol):
@@ -37,7 +39,12 @@ def get_model(
         raise RuntimeError("GOOGLE_API_KEY is not configured.")
 
     model_name = resolve_model_name(profile, selection)
-    return _create_gemini_model(model_name, api_key)
+    return _create_gemini_model(
+        model_name,
+        api_key,
+        timeout_seconds=GENERATION_TIMEOUT_SECONDS,
+        max_retries=GENERATION_MAX_RETRIES,
+    )
 
 
 def test_connection(
@@ -58,7 +65,16 @@ def test_connection(
 
     factory = model_factory or _create_gemini_model
     try:
-        model = factory(model_name, api_key)
+        model = (
+            factory(model_name, api_key)
+            if model_factory
+            else _create_gemini_model(
+                model_name,
+                api_key,
+                timeout_seconds=CONNECTION_TIMEOUT_SECONDS,
+                max_retries=CONNECTION_MAX_RETRIES,
+            )
+        )
         model.invoke(CONNECTION_TEST_PROMPT)
     except Exception as error:  # Provider boundary: translate to app-level result.
         status = _classify_provider_error(error)
@@ -77,14 +93,20 @@ def test_connection(
     )
 
 
-def _create_gemini_model(model_name: str, api_key: str) -> InvokableModel:
+def _create_gemini_model(
+    model_name: str,
+    api_key: str,
+    *,
+    timeout_seconds: int,
+    max_retries: int,
+) -> InvokableModel:
     from langchain_google_genai import ChatGoogleGenerativeAI
 
     return ChatGoogleGenerativeAI(
         model=model_name,
         api_key=api_key,
-        max_retries=CONNECTION_MAX_RETRIES,
-        timeout=CONNECTION_TIMEOUT_SECONDS,
+        max_retries=max_retries,
+        timeout=timeout_seconds,
     )
 
 
