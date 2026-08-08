@@ -1,39 +1,40 @@
 import pytest
 
 from game_studio.domain.project import (
-    BriefStatus,
+    BriefAnalysisStatus,
+    BriefApprovalStatus,
+    ProjectBriefDocumentState,
     ProjectRegistryEntry,
+    ProjectStage,
     ProjectState,
-    ProjectStatus,
     utc_now,
 )
 from game_studio.services import project_storage
-from tests.project_fixtures import make_director_result
+from tests.project_fixtures import make_project_brief_creator_result
 
 
 @pytest.fixture
 def isolated_storage(monkeypatch, tmp_path):  # noqa: ANN001
-    monkeypatch.setattr(
-        project_storage.project_config, "PROJECTS_ROOT", tmp_path / "projects"
-    )
-    monkeypatch.setattr(
-        project_storage.project_config,
-        "PROJECT_REGISTRY_PATH",
-        tmp_path / "projects.json",
-    )
+    monkeypatch.setattr(project_storage, "get_workspace_root", lambda: tmp_path)
     return tmp_path
 
 
 def make_project(project_id: str) -> ProjectState:
     now = utc_now()
-    result = make_director_result(BriefStatus.ACCEPTED)
+    result = make_project_brief_creator_result(BriefAnalysisStatus.ACCEPTED)
     return ProjectState(
         project_id=project_id,
         title=result.title,
+        directory_name="Moon_Orchard",
         original_user_request="A computer game about moon farming.",
-        brief_status=result.status,
-        project_status=ProjectStatus.BRIEF_ACCEPTED,
-        current_director_result=result,
+        current_stage=ProjectStage.BRIEF_DRAFT,
+        project_brief=ProjectBriefDocumentState(
+            analysis_status=result.status,
+            approval_status=BriefApprovalStatus.DRAFT,
+            created_at=now,
+            updated_at=now,
+        ),
+        current_project_brief_result=result,
         revision_attempts=1,
         created_at=now,
         updated_at=now,
@@ -41,13 +42,19 @@ def make_project(project_id: str) -> ProjectState:
 
 
 def test_workspace_created_inside_configured_root(isolated_storage) -> None:  # noqa: ANN001
-    project_id, path = project_storage.create_unique_project_workspace()
+    project_id, path = project_storage.create_named_project_workspace(
+        "Classic_Two-Player_Pong",
+        "Classic Two-Player Pong",
+    )
 
     assert project_id.startswith("prj_")
-    assert path.parent == project_storage.get_projects_root().resolve()
+    assert path == isolated_storage / "Classic_Two-Player_Pong"
+    assert "projects" not in path.relative_to(isolated_storage).parts
     assert (path / "studio").is_dir()
     assert (path / "repository").is_dir()
     assert (path / "logs").is_dir()
+    assert (path / ".gitignore").is_file()
+    assert (path / "README.md").is_file()
 
 
 def test_project_ids_are_safe_and_unique() -> None:
@@ -61,13 +68,20 @@ def test_project_ids_are_safe_and_unique() -> None:
 
 
 def test_project_metadata_and_brief_persist(isolated_storage) -> None:  # noqa: ANN001
-    project_id, _ = project_storage.create_unique_project_workspace()
+    project_id, _ = project_storage.create_named_project_workspace(
+        "Moon_Orchard",
+        "Moon Orchard",
+    )
     project = make_project(project_id)
 
     project_storage.write_project_state(project)
     project_storage.write_brief_markdown(project, "# Brief\n")
 
     assert project_storage.read_project_state(project_id).project_id == project_id
+    assert project_storage.read_project_state(project_id).title == "Moon Orchard"
+    assert (
+        project_storage.read_project_state(project_id).directory_name == "Moon_Orchard"
+    )
     assert project_storage.read_brief_markdown(project) == "# Brief\n"
 
 
@@ -76,16 +90,16 @@ def test_registry_update_preserves_unrelated_entries(isolated_storage) -> None: 
     first = ProjectRegistryEntry(
         project_id="prj_" + "a" * 32,
         title="First",
-        status=ProjectStatus.NEEDS_CLARIFICATION,
-        directory_name="prj_" + "a" * 32,
+        workspace=str(isolated_storage / "First"),
+        current_stage=ProjectStage.BRIEF_DRAFT,
         created_at=now,
         updated_at=now,
     )
     second = ProjectRegistryEntry(
         project_id="prj_" + "b" * 32,
         title="Second",
-        status=ProjectStatus.BRIEF_ACCEPTED,
-        directory_name="prj_" + "b" * 32,
+        workspace=str(isolated_storage / "Second"),
+        current_stage=ProjectStage.BRIEF_APPROVED,
         created_at=now,
         updated_at=now,
     )
@@ -98,3 +112,13 @@ def test_registry_update_preserves_unrelated_entries(isolated_storage) -> None: 
         first.project_id,
         second.project_id,
     }
+    assert "concept_summary" not in project_storage.get_registry_path().read_text(
+        encoding="utf-8"
+    )
+
+
+def test_duplicate_project_directory_is_rejected(isolated_storage) -> None:  # noqa: ANN001
+    project_storage.create_named_project_workspace("Duplicate", "Duplicate")
+
+    with pytest.raises(project_storage.ProjectStorageError):
+        project_storage.create_named_project_workspace("Duplicate", "Duplicate")

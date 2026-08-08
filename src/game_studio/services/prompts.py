@@ -3,7 +3,7 @@
 from pathlib import Path
 
 PROMPT_ROOT = Path(__file__).resolve().parents[1] / "prompts"
-KNOWN_PROMPTS = {"director.md"}
+KNOWN_PROMPTS = {"project_brief_creator.md"}
 
 
 def load_prompt(prompt_name: str) -> str:

@@ -4,3 +4,5 @@
 - Add a Streamlit Settings page plan that keeps selections in session state for the MVP and keeps provider initialization/error translation outside the UI.
 - Plan the first non-LangGraph project brief workflow with Director structured intake, JSON project metadata, a registry, safe workspace storage, and deterministic Markdown rendering.
 - Add Streamlit page planning for New Project, Projects, and an initial project workspace while keeping filesystem, Director, and status-transition logic outside the UI.
+- Plan persistent workspace-root settings, independent project Git repositories, and Project Brief frontmatter/approval lifecycle.
+- Rename the current intake agent to `project_brief_creator` and keep the future Director workflow explicitly out of scope.

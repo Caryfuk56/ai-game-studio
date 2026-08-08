@@ -1,16 +1,12 @@
 import json
 
-from game_studio.config import project as project_config
-from game_studio.domain.project import ProjectStatus, utc_now
+from game_studio.domain.project import ProjectStage, utc_now
 from game_studio.services import project_storage
 from game_studio.services.project_workflow import list_projects
 
 
 def isolate_listing(monkeypatch, tmp_path):  # noqa: ANN001
-    monkeypatch.setattr(project_config, "PROJECTS_ROOT", tmp_path / "projects")
-    monkeypatch.setattr(
-        project_config, "PROJECT_REGISTRY_PATH", tmp_path / "projects.json"
-    )
+    monkeypatch.setattr(project_storage, "get_workspace_root", lambda: tmp_path)
 
 
 def test_missing_registry_returns_empty_list(monkeypatch, tmp_path) -> None:  # noqa: ANN001
@@ -24,13 +20,16 @@ def test_missing_registry_returns_empty_list(monkeypatch, tmp_path) -> None:  # 
 
 def test_valid_projects_are_listed(monkeypatch, tmp_path) -> None:  # noqa: ANN001
     isolate_listing(monkeypatch, tmp_path)
-    project_id, _ = project_storage.create_unique_project_workspace()
+    project_id, _ = project_storage.create_named_project_workspace(
+        "Moon_Orchard",
+        "Moon Orchard",
+    )
     now = utc_now()
     entry = project_storage.ProjectRegistryEntry(
         project_id=project_id,
         title="Moon Orchard",
-        status=ProjectStatus.BRIEF_ACCEPTED,
-        directory_name=project_id,
+        workspace=str(tmp_path / "Moon_Orchard"),
+        current_stage=ProjectStage.BRIEF_APPROVED,
         created_at=now,
         updated_at=now,
     )
@@ -43,22 +42,25 @@ def test_valid_projects_are_listed(monkeypatch, tmp_path) -> None:  # noqa: ANN0
 
 def test_invalid_entry_does_not_hide_valid_entry(monkeypatch, tmp_path) -> None:  # noqa: ANN001
     isolate_listing(monkeypatch, tmp_path)
-    project_id, _ = project_storage.create_unique_project_workspace()
+    project_id, _ = project_storage.create_named_project_workspace(
+        "Moon_Orchard",
+        "Moon Orchard",
+    )
     now = utc_now()
     registry = {
         "projects": [
             {
                 "project_id": project_id,
                 "title": "Moon Orchard",
-                "status": ProjectStatus.BRIEF_ACCEPTED.value,
-                "directory_name": project_id,
+                "workspace": str(tmp_path / "Moon_Orchard"),
+                "current_stage": ProjectStage.BRIEF_APPROVED.value,
                 "created_at": now.isoformat(),
                 "updated_at": now.isoformat(),
             },
             {"project_id": "bad"},
         ]
     }
-    project_config.PROJECT_REGISTRY_PATH.write_text(
+    project_storage.get_registry_path().write_text(
         json.dumps(registry),
         encoding="utf-8",
     )
@@ -76,8 +78,8 @@ def test_missing_project_directory_is_reported(monkeypatch, tmp_path) -> None:  
     entry = project_storage.ProjectRegistryEntry(
         project_id=missing_id,
         title="Missing",
-        status=ProjectStatus.NEEDS_CLARIFICATION,
-        directory_name=missing_id,
+        workspace=str(tmp_path / "Missing"),
+        current_stage=ProjectStage.BRIEF_DRAFT,
         created_at=now,
         updated_at=now,
     )
@@ -87,3 +89,26 @@ def test_missing_project_directory_is_reported(monkeypatch, tmp_path) -> None:  
 
     assert len(result.entries) == 1
     assert result.issues[0].project_id == missing_id
+
+
+def test_listing_survives_restart_like_reload(monkeypatch, tmp_path) -> None:  # noqa: ANN001
+    isolate_listing(monkeypatch, tmp_path)
+    project_id, _ = project_storage.create_named_project_workspace(
+        "Persisted",
+        "Persisted",
+    )
+    now = utc_now()
+    entry = project_storage.ProjectRegistryEntry(
+        project_id=project_id,
+        title="Persisted",
+        workspace=str(tmp_path / "Persisted"),
+        current_stage=ProjectStage.BRIEF_DRAFT,
+        created_at=now,
+        updated_at=now,
+    )
+    project_storage.write_registry(project_storage.ProjectRegistry(projects=[entry]))
+
+    first = list_projects()
+    second = list_projects()
+
+    assert first.entries == second.entries
