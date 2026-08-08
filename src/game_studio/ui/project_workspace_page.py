@@ -2,9 +2,17 @@
 
 import streamlit as st
 
-from game_studio.domain.project import BriefStatus, MessageType
-from game_studio.services.project_workflow import open_project, revise_project_brief
-from game_studio.ui.session import get_open_project_id
+from game_studio.domain.project import (
+    BriefAnalysisStatus,
+    BriefApprovalStatus,
+    MessageType,
+)
+from game_studio.services.project_workflow import (
+    approve_project_brief,
+    open_project,
+    revise_project_brief,
+)
+from game_studio.ui.session import get_open_project_id, refresh_project_navigation_cache
 
 
 def render_project_workspace_page() -> None:
@@ -24,7 +32,9 @@ def render_project_workspace_page() -> None:
 
     project = result.project
     st.title(f"Project: {project.title}")
-    st.caption(f"Status: {project.project_status.value}")
+    st.caption(f"Stage: {project.current_stage.value}")
+    st.write(f"Analysis: {project.project_brief.analysis_status.value}")
+    st.write(f"Approval: {project.project_brief.approval_status.value}")
 
     document, messages = st.columns([1, 3])
     with document:
@@ -36,15 +46,36 @@ def render_project_workspace_page() -> None:
 
     st.divider()
     st.subheader("Command / feedback")
-    if project.brief_status is BriefStatus.NEEDS_CLARIFICATION:
+    if project.project_brief.approval_status is BriefApprovalStatus.APPROVED:
+        st.caption("Brief revision is not available for approved documents.")
+        if st.button("Send to Director"):
+            st.info("Director workflow is not implemented in this milestone.")
+    elif project.project_brief.analysis_status is BriefAnalysisStatus.ACCEPTED:
+        if st.button("Accept"):
+            updated = approve_project_brief(project.project_id)
+            for message in updated.messages:
+                _render_message(message)
+            if updated.success:
+                refresh_project_navigation_cache()
+            st.rerun()
+        st.button("Send to Director", disabled=True)
+    elif (
+        project.project_brief.analysis_status is BriefAnalysisStatus.NEEDS_CLARIFICATION
+    ):
         feedback = st.text_area("Brief revision feedback")
         if st.button("Submit"):
             updated = revise_project_brief(project.project_id, feedback)
             for message in updated.messages:
                 _render_message(message)
+            if updated.success:
+                refresh_project_navigation_cache()
             st.rerun()
+        st.button("Accept", disabled=True)
+        st.button("Send to Director", disabled=True)
     else:
         st.caption("Brief revision is not available for the current project status.")
+        st.button("Accept", disabled=True)
+        st.button("Send to Director", disabled=True)
 
     st.divider()
     st.subheader("Messages")

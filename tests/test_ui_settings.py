@@ -1,5 +1,6 @@
 from game_studio.config.llm import DEFAULT_MODEL_SELECTION, get_model_options
 from game_studio.domain.llm import ModelProfile
+from game_studio.services import settings_storage
 from game_studio.ui import settings_page
 from game_studio.ui.session import (
     LLM_MODEL_SELECTION_KEY,
@@ -52,3 +53,16 @@ def test_settings_page_labels_use_central_model_options() -> None:
 
     assert option.label in label
     assert option.model_id in label
+
+
+def test_workspace_root_settings_helper_round_trips(monkeypatch, tmp_path) -> None:  # noqa: ANN001
+    monkeypatch.setattr(settings_storage, "SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(
+        settings_storage,
+        "DEFAULT_WORKSPACE_ROOT",
+        tmp_path / "default-workspace",
+    )
+
+    saved = settings_storage.save_workspace_root(str(tmp_path / "workspace"))
+
+    assert settings_storage.load_settings() == saved

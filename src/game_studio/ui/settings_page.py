@@ -5,12 +5,19 @@ import streamlit as st
 from game_studio.config.llm import get_model_options, has_google_api_key
 from game_studio.domain.llm import ModelProfile
 from game_studio.services.llm import test_connection
+from game_studio.services.settings_storage import (
+    SettingsStorageError,
+    load_settings,
+    save_workspace_root,
+)
 from game_studio.ui.session import get_model_selection_state, set_model_for_profile
 
 
 def render_settings_page() -> None:
     """Render the Settings page."""
     st.title("Settings")
+    _render_workspace_settings()
+    st.divider()
     st.subheader("Google Gemini")
 
     if has_google_api_key():
@@ -43,6 +50,29 @@ def render_settings_page() -> None:
             st.success(result.message)
         else:
             st.error(result.message)
+
+
+def _render_workspace_settings() -> None:
+    st.subheader("Workspace")
+    try:
+        settings = load_settings()
+        workspace_root = settings.workspace_root
+    except SettingsStorageError as error:
+        st.error(str(error))
+        workspace_root = ""
+
+    selected_root = st.text_input(
+        "Workspace root",
+        value=workspace_root,
+        help="Projects are stored under this directory, outside the studio repo.",
+    )
+    if st.button("Save workspace root"):
+        try:
+            saved = save_workspace_root(selected_root)
+        except SettingsStorageError as error:
+            st.error(str(error))
+        else:
+            st.success(f"Workspace root saved: {saved.workspace_root}")
 
 
 def _format_model_label(model_id: str) -> str:

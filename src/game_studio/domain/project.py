@@ -6,29 +6,41 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class BriefStatus(StrEnum):
-    """Director project brief acceptance status."""
+class BriefAnalysisStatus(StrEnum):
+    """LLM-generated project brief analysis status."""
 
     NEEDS_CLARIFICATION = "needs_clarification"
     ACCEPTED = "accepted"
     REJECTED = "rejected"
 
 
-class ProjectStatus(StrEnum):
-    """Persisted project workflow status."""
+class BriefApprovalStatus(StrEnum):
+    """User-controlled project brief approval status."""
 
     DRAFT = "draft"
-    NEEDS_CLARIFICATION = "needs_clarification"
-    BRIEF_ACCEPTED = "brief_accepted"
+    APPROVED = "approved"
+
+
+class ProjectStage(StrEnum):
+    """Persisted project lifecycle stage."""
+
+    BRIEF_DRAFT = "brief_draft"
+    BRIEF_APPROVED = "brief_approved"
     REJECTED = "rejected"
     FAILED = "failed"
+
+
+class DocumentType(StrEnum):
+    """Supported persisted document types."""
+
+    PROJECT_BRIEF = "project_brief"
 
 
 class MessageSource(StrEnum):
     """Source of a user-facing workflow message."""
 
     SYSTEM = "system"
-    DIRECTOR = "director"
+    PROJECT_BRIEF_CREATOR = "project_brief_creator"
 
 
 class MessageType(StrEnum):
@@ -44,10 +56,12 @@ class WorkflowErrorCode(StrEnum):
     """Application-level project workflow error codes."""
 
     VALIDATION_ERROR = "validation_error"
-    DIRECTOR_ERROR = "director_error"
+    PROJECT_BRIEF_CREATOR_ERROR = "project_brief_creator_error"
     STORAGE_ERROR = "storage_error"
+    GIT_ERROR = "git_error"
     MAX_REVISIONS_REACHED = "max_revisions_reached"
     NOT_FOUND = "not_found"
+    LIFECYCLE_ERROR = "lifecycle_error"
 
 
 def utc_now() -> datetime:
@@ -66,8 +80,8 @@ class UserMessage(BaseModel):
     created_at: datetime = Field(default_factory=utc_now)
 
 
-class DirectorBriefResult(BaseModel):
-    """Validated structured output from the Director."""
+class ProjectBriefCreatorResult(BaseModel):
+    """Validated structured output from the Project Brief Creator."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -78,7 +92,7 @@ class DirectorBriefResult(BaseModel):
     detected_constraints: list[str] = Field(default_factory=list, max_length=12)
     open_questions: list[str] = Field(default_factory=list, max_length=8)
     recommendations: list[str] = Field(default_factory=list, max_length=8)
-    status: BriefStatus
+    status: BriefAnalysisStatus
     status_reason: str = Field(min_length=1, max_length=800)
 
     @field_validator(
@@ -106,16 +120,31 @@ class ProjectDocumentPaths(BaseModel):
     brief: str = "studio/project-brief.md"
 
 
+class ProjectBriefDocumentState(BaseModel):
+    """Persisted metadata for the Project Brief document."""
+
+    document_type: DocumentType = DocumentType.PROJECT_BRIEF
+    path: str = "studio/project-brief.md"
+    version: int = Field(default=1, ge=1)
+    analysis_status: BriefAnalysisStatus
+    approval_status: BriefApprovalStatus = BriefApprovalStatus.DRAFT
+    generating_agent: str = "project_brief_creator"
+    created_at: datetime
+    updated_at: datetime
+    approved_at: datetime | None = None
+
+
 class ProjectState(BaseModel):
     """Persisted project state stored in project.json."""
 
     project_id: str
     title: str = Field(min_length=1, max_length=120)
+    directory_name: str = Field(min_length=1, max_length=255)
     original_user_request: str = Field(min_length=1, max_length=4000)
     user_feedback: list[str] = Field(default_factory=list)
-    brief_status: BriefStatus
-    project_status: ProjectStatus
-    current_director_result: DirectorBriefResult | None = None
+    current_stage: ProjectStage
+    project_brief: ProjectBriefDocumentState
+    current_project_brief_result: ProjectBriefCreatorResult | None = None
     document_paths: ProjectDocumentPaths = Field(default_factory=ProjectDocumentPaths)
     revision_attempts: int = Field(ge=0)
     messages: list[UserMessage] = Field(default_factory=list)
@@ -128,8 +157,8 @@ class ProjectRegistryEntry(BaseModel):
 
     project_id: str
     title: str = Field(min_length=1, max_length=120)
-    status: ProjectStatus
-    directory_name: str
+    workspace: str
+    current_stage: ProjectStage
     created_at: datetime
     updated_at: datetime
 

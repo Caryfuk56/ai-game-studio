@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from game_studio.domain.project import (
     ProjectRegistryEntry,
     ProjectState,
 )
+from game_studio.services.settings_storage import get_workspace_root
 
 
 class ProjectStorageError(RuntimeError):
@@ -34,53 +36,104 @@ def validate_project_id(project_id: str) -> str:
 
 def get_projects_root() -> Path:
     """Return the configured projects root."""
-    return project_config.PROJECTS_ROOT
+    return get_workspace_root()
 
 
 def get_registry_path() -> Path:
     """Return the configured registry path."""
-    return project_config.PROJECT_REGISTRY_PATH
+    return get_workspace_root() / "projects.json"
+
+
+def validate_project_directory_name(directory_name: str) -> str:
+    """Validate a trusted project directory name."""
+    if directory_name in {"", ".", ".."}:
+        raise ValueError("Project directory name is invalid.")
+    if any(separator in directory_name for separator in ("/", "\\")):
+        raise ValueError("Project directory name must not contain path separators.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", directory_name):
+        raise ValueError("Project directory name contains unsupported characters.")
+    return directory_name
+
+
+def resolve_project_directory_path(directory_name: str) -> Path:
+    """Resolve a project directory and ensure it stays under the workspace root."""
+    validate_project_directory_name(directory_name)
+    root = get_projects_root().resolve()
+    path = (root / directory_name).resolve()
+    if path != root and root not in path.parents:
+        raise ValueError(f"Project path escaped workspace root: {directory_name}.")
+    return path
 
 
 def resolve_project_path(project_id: str) -> Path:
-    """Resolve a project path and ensure it stays under the projects root."""
-    validate_project_id(project_id)
-    root = get_projects_root().resolve()
-    path = (root / project_id).resolve()
-    if path != root and root not in path.parents:
-        raise ValueError(f"Project path escaped projects root: {project_id}.")
-    return path
+    """Resolve a persisted project path by internal project ID."""
+    return _find_project_path_by_id(project_id)
 
 
-def create_project_workspace(project_id: str) -> Path:
+def create_project_workspace(directory_name: str, display_title: str) -> Path:
     """Create a project workspace directory structure."""
-    path = resolve_project_path(project_id)
+    path = resolve_project_directory_path(directory_name)
     if path.exists():
-        raise ProjectStorageError(f"Project workspace already exists: {project_id}.")
+        raise ProjectStorageError(
+            f"Project workspace already exists: {directory_name}."
+        )
     (path / "studio").mkdir(parents=True, exist_ok=False)
     (path / "repository").mkdir(parents=True, exist_ok=False)
     (path / "logs").mkdir(parents=True, exist_ok=False)
+    _safe_write_text(path / ".gitignore", "logs/*\nartifacts/*\n")
+    _safe_write_text(
+        path / "README.md",
+        (
+            f"# {display_title.strip() or directory_name}\n\n"
+            "This is an Agent Game Studio project workspace.\n\n"
+            "Studio documents live in `studio/`. Generated game source will live "
+            "in `repository/`.\n"
+        ),
+    )
     return path
 
 
-def create_unique_project_workspace() -> tuple[str, Path]:
-    """Create a unique project workspace."""
-    for _ in range(10):
-        project_id = generate_project_id()
-        path = resolve_project_path(project_id)
-        if not path.exists():
-            return project_id, create_project_workspace(project_id)
-    raise ProjectStorageError("Could not allocate a unique project workspace.")
+def create_named_project_workspace(
+    directory_name: str,
+    display_title: str,
+) -> tuple[str, Path]:
+    """Create a project workspace with a safe user-derived directory name."""
+    project_id = generate_project_id()
+    return project_id, create_project_workspace(directory_name, display_title)
+
+
+def delete_project_workspace(directory_name: str) -> None:
+    """Delete a project workspace directory after a failed creation attempt."""
+    path = resolve_project_directory_path(directory_name)
+    root = get_projects_root().resolve()
+    if path == root or root not in path.parents:
+        raise ProjectStorageError("Refusing to delete outside workspace root.")
+    if not path.exists():
+        return
+    try:
+        shutil.rmtree(path)
+    except OSError as error:
+        raise ProjectStorageError(
+            f"Could not clean up project workspace: {directory_name}."
+        ) from error
 
 
 def project_exists(project_id: str) -> bool:
     """Return whether a project directory exists."""
-    return resolve_project_path(project_id).is_dir()
+    try:
+        return resolve_project_path(project_id).is_dir()
+    except ProjectStorageError:
+        return False
+
+
+def read_project_path(project: ProjectState) -> Path:
+    """Return the project workspace path for a persisted project."""
+    return resolve_project_directory_path(project.directory_name)
 
 
 def write_project_state(project: ProjectState) -> None:
     """Persist project state to project.json."""
-    project_path = resolve_project_path(project.project_id)
+    project_path = read_project_path(project)
     _safe_write_text(
         project_path / "project.json",
         project.model_dump_json(indent=2),
@@ -99,18 +152,18 @@ def read_project_state(project_id: str) -> ProjectState:
 
 def write_brief_markdown(project: ProjectState, markdown: str) -> None:
     """Persist a project brief Markdown document."""
-    project_path = resolve_project_path(project.project_id)
+    project_path = read_project_path(project)
     brief_path = _resolve_relative_document_path(
-        project_path, project.document_paths.brief
+        project_path, project.project_brief.path
     )
     _safe_write_text(brief_path, markdown)
 
 
 def read_brief_markdown(project: ProjectState) -> str:
     """Read the project brief Markdown document."""
-    project_path = resolve_project_path(project.project_id)
+    project_path = read_project_path(project)
     brief_path = _resolve_relative_document_path(
-        project_path, project.document_paths.brief
+        project_path, project.project_brief.path
     )
     try:
         return brief_path.read_text(encoding="utf-8")
@@ -194,6 +247,38 @@ def read_registry_entries_lenient() -> tuple[
             continue
         entries.append(entry)
     return entries, issues
+
+
+def _find_project_path_by_id(project_id: str) -> Path:
+    validate_project_id(project_id)
+    registry_path = get_registry_path()
+    if registry_path.exists():
+        registry = read_registry()
+        for entry in registry.projects:
+            if entry.project_id == project_id:
+                return _resolve_registry_workspace(entry.workspace)
+
+    root = get_projects_root()
+    if not root.exists():
+        raise ProjectStorageError(f"Project workspace not found: {project_id}.")
+    for project_json in root.glob("*/project.json"):
+        try:
+            project = ProjectState.model_validate_json(
+                project_json.read_text(encoding="utf-8")
+            )
+        except (OSError, ValidationError, ValueError):
+            continue
+        if project.project_id == project_id:
+            return read_project_path(project)
+    raise ProjectStorageError(f"Project workspace not found: {project_id}.")
+
+
+def _resolve_registry_workspace(workspace: str) -> Path:
+    root = get_projects_root().resolve()
+    path = Path(workspace).resolve()
+    if path != root and root not in path.parents:
+        raise ProjectStorageError("Registry workspace escaped configured root.")
+    return path
 
 
 def _resolve_relative_document_path(project_path: Path, relative_path: str) -> Path:

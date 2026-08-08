@@ -21,10 +21,10 @@ dist/
 .env
 .env.*
 !.env.example
+.ai-game-studio/
 
 # Runtime artifacts
 artifacts/*
 !artifacts/.gitkeep
 workspaces/*
 !workspaces/.gitkeep
-

@@ -1,4 +1,4 @@
-"""Director intake service."""
+"""Project Brief Creator intake service."""
 
 from collections.abc import Callable
 from typing import Any, Protocol
@@ -7,9 +7,9 @@ from pydantic import ValidationError
 
 from game_studio.domain.llm import ModelProfile
 from game_studio.domain.project import (
-    DirectorBriefResult,
     MessageSource,
     MessageType,
+    ProjectBriefCreatorResult,
     UserMessage,
 )
 from game_studio.services.llm import get_model
@@ -17,52 +17,58 @@ from game_studio.services.prompts import load_prompt
 
 
 class StructuredModel(Protocol):
-    """Minimal structured model protocol used by the Director."""
+    """Minimal structured model protocol used by the Project Brief Creator."""
 
     def invoke(self, input: str) -> Any:
         """Invoke the structured model."""
 
 
-class DirectorModel(Protocol):
-    """Minimal chat model protocol used by the Director."""
+class ProjectBriefCreatorModel(Protocol):
+    """Minimal chat model protocol used by the Project Brief Creator."""
 
     def with_structured_output(
         self,
-        schema: type[DirectorBriefResult],
+        schema: type[ProjectBriefCreatorResult],
         *,
         method: str,
     ) -> StructuredModel:
         """Return a structured model wrapper."""
 
 
-DirectorCallable = Callable[
-    [str, DirectorBriefResult | None, list[str], str | None], DirectorBriefResult
+ProjectBriefCreatorCallable = Callable[
+    [
+        str,
+        ProjectBriefCreatorResult | None,
+        list[str],
+        str | None,
+    ],
+    ProjectBriefCreatorResult,
 ]
 
 
-class DirectorError(RuntimeError):
-    """Raised when the Director cannot produce a valid structured result."""
+class ProjectBriefCreatorError(RuntimeError):
+    """Raised when the brief creator cannot produce a valid structured result."""
 
 
-def run_director(
+def run_project_brief_creator(
     original_request: str,
-    current_result: DirectorBriefResult | None = None,
+    current_result: ProjectBriefCreatorResult | None = None,
     previous_feedback: list[str] | None = None,
     new_feedback: str | None = None,
-    model_factory: Callable[[ModelProfile], DirectorModel] | None = None,
-) -> DirectorBriefResult:
-    """Invoke the Director with structured output."""
+    model_factory: Callable[[ModelProfile], ProjectBriefCreatorModel] | None = None,
+) -> ProjectBriefCreatorResult:
+    """Invoke the Project Brief Creator with structured output."""
     model = (
         model_factory(ModelProfile.STANDARD)
         if model_factory
         else get_model(ModelProfile.STANDARD)
     )
     structured_model = model.with_structured_output(
-        DirectorBriefResult,
+        ProjectBriefCreatorResult,
         method="json_schema",
     )
     response = structured_model.invoke(
-        build_director_input(
+        build_project_brief_creator_input(
             original_request=original_request,
             current_result=current_result,
             previous_feedback=previous_feedback or [],
@@ -70,21 +76,23 @@ def run_director(
         )
     )
     try:
-        return DirectorBriefResult.model_validate(response)
+        return ProjectBriefCreatorResult.model_validate(response)
     except ValidationError as error:
-        raise DirectorError("Director returned invalid structured output.") from error
+        raise ProjectBriefCreatorError(
+            "Project Brief Creator returned invalid structured output."
+        ) from error
 
 
-def build_director_input(
+def build_project_brief_creator_input(
     *,
     original_request: str,
-    current_result: DirectorBriefResult | None,
+    current_result: ProjectBriefCreatorResult | None,
     previous_feedback: list[str],
     new_feedback: str | None,
 ) -> str:
-    """Build the bounded Director request payload."""
+    """Build the bounded Project Brief Creator request payload."""
     parts = [
-        load_prompt("director.md"),
+        load_prompt("project_brief_creator.md"),
         "Original user request:",
         original_request.strip(),
     ]
@@ -107,10 +115,10 @@ def build_director_input(
     return "\n\n".join(parts)
 
 
-def director_error_message(text: str) -> UserMessage:
-    """Create a sanitized Director error message."""
+def project_brief_creator_error_message(text: str) -> UserMessage:
+    """Create a sanitized Project Brief Creator error message."""
     return UserMessage(
-        source=MessageSource.DIRECTOR,
+        source=MessageSource.PROJECT_BRIEF_CREATOR,
         type=MessageType.ERROR,
         text=text,
     )
