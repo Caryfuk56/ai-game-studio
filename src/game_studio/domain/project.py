@@ -26,6 +26,9 @@ class ProjectStage(StrEnum):
 
     BRIEF_DRAFT = "brief_draft"
     BRIEF_APPROVED = "brief_approved"
+    PRODUCTION_PLAN_DRAFT = "production_plan_draft"
+    PRODUCTION_PLAN_APPROVED = "production_plan_approved"
+    PRODUCTION_PLANNING_FAILED = "production_planning_failed"
     REJECTED = "rejected"
     FAILED = "failed"
 
@@ -34,13 +37,17 @@ class DocumentType(StrEnum):
     """Supported persisted document types."""
 
     PROJECT_BRIEF = "project_brief"
+    PRODUCTION_PLAN = "production_plan"
 
 
 class MessageSource(StrEnum):
     """Source of a user-facing workflow message."""
 
     SYSTEM = "system"
+    MESSENGER = "messenger"
     PROJECT_BRIEF_CREATOR = "project_brief_creator"
+    PROJECT_PLANNER = "project_planner"
+    PROJECT_PLAN_REVIEWER = "project_plan_reviewer"
 
 
 class MessageType(StrEnum):
@@ -62,6 +69,7 @@ class WorkflowErrorCode(StrEnum):
     MAX_REVISIONS_REACHED = "max_revisions_reached"
     NOT_FOUND = "not_found"
     LIFECYCLE_ERROR = "lifecycle_error"
+    PRODUCTION_PLANNING_ERROR = "production_planning_error"
 
 
 def utc_now() -> datetime:
@@ -118,6 +126,7 @@ class ProjectDocumentPaths(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     brief: str = "studio/project-brief.md"
+    production_plan: str = "studio/production-plan.json"
 
 
 class ProjectBriefDocumentState(BaseModel):
@@ -134,6 +143,20 @@ class ProjectBriefDocumentState(BaseModel):
     approved_at: datetime | None = None
 
 
+class ProjectProductionPlanDocumentState(BaseModel):
+    """Persisted metadata for the Production Plan document."""
+
+    document_type: DocumentType = DocumentType.PRODUCTION_PLAN
+    path: str = "studio/production-plan.json"
+    version: int = Field(default=1, ge=1)
+    review_status: str
+    approval_status: str
+    generating_agent: str = "project_planner"
+    created_at: datetime
+    updated_at: datetime
+    approved_at: datetime | None = None
+
+
 class ProjectState(BaseModel):
     """Persisted project state stored in project.json."""
 
@@ -144,6 +167,7 @@ class ProjectState(BaseModel):
     user_feedback: list[str] = Field(default_factory=list)
     current_stage: ProjectStage
     project_brief: ProjectBriefDocumentState
+    production_plan: ProjectProductionPlanDocumentState | None = None
     current_project_brief_result: ProjectBriefCreatorResult | None = None
     document_paths: ProjectDocumentPaths = Field(default_factory=ProjectDocumentPaths)
     revision_attempts: int = Field(ge=0)
@@ -192,6 +216,7 @@ class ProjectOpenResult(BaseModel):
     success: bool
     project: ProjectState | None = None
     brief_markdown: str | None = None
+    production_plan_json: str | None = None
     messages: list[UserMessage] = Field(default_factory=list)
     error_code: WorkflowErrorCode | None = None
 

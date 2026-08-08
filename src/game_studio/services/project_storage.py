@@ -152,23 +152,63 @@ def read_project_state(project_id: str) -> ProjectState:
 
 def write_brief_markdown(project: ProjectState, markdown: str) -> None:
     """Persist a project brief Markdown document."""
-    project_path = read_project_path(project)
-    brief_path = _resolve_relative_document_path(
-        project_path, project.project_brief.path
-    )
-    _safe_write_text(brief_path, markdown)
+    write_project_document(project, project.project_brief.path, markdown)
 
 
 def read_brief_markdown(project: ProjectState) -> str:
     """Read the project brief Markdown document."""
-    project_path = read_project_path(project)
-    brief_path = _resolve_relative_document_path(
-        project_path, project.project_brief.path
-    )
     try:
-        return brief_path.read_text(encoding="utf-8")
-    except OSError as error:
+        return read_project_document(project, project.project_brief.path)
+    except ProjectStorageError as error:
         raise ProjectStorageError("Could not read project brief.") from error
+
+
+def write_production_plan_json(project: ProjectState, content: str) -> None:
+    """Persist a production plan JSON document."""
+    write_project_document(project, project.document_paths.production_plan, content)
+
+
+def read_production_plan_json(project: ProjectState) -> str:
+    """Read the production plan JSON document."""
+    try:
+        return read_project_document(project, project.document_paths.production_plan)
+    except ProjectStorageError as error:
+        raise ProjectStorageError("Could not read production plan.") from error
+
+
+def write_project_document(
+    project: ProjectState,
+    relative_path: str,
+    content: str,
+) -> None:
+    """Persist a project document under the project workspace."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    _safe_write_text(document_path, content)
+
+
+def read_project_document(project: ProjectState, relative_path: str) -> str:
+    """Read a project document under the project workspace."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    try:
+        return document_path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ProjectStorageError("Could not read project document.") from error
+
+
+def append_project_log(project: ProjectState, log_name: str, content: str) -> None:
+    """Append a line to a project log file under logs/."""
+    if "/" in log_name or "\\" in log_name or log_name in {"", ".", ".."}:
+        raise ProjectStorageError("Project log name is invalid.")
+    project_path = read_project_path(project)
+    log_path = _resolve_relative_document_path(project_path, f"logs/{log_name}")
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as log_file:
+            log_file.write(content)
+    except OSError as error:
+        raise ProjectStorageError(f"Could not write {log_name}.") from error
 
 
 def read_registry() -> ProjectRegistry:

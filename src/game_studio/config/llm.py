@@ -6,7 +6,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from game_studio.config.gemini_models import (
-    GEMINI_3_1_PRO_MODEL_ID,
     GEMINI_3_5_FLASH_LITE_MODEL_ID,
     GEMINI_3_6_FLASH_MODEL_ID,
     SUPPORTED_GEMINI_MODELS,
@@ -18,7 +17,7 @@ from game_studio.domain.llm import LlmModelSelection, ModelProfile
 GOOGLE_API_KEY_ENV_VAR = "GOOGLE_API_KEY"
 
 DEFAULT_MODEL_SELECTION = LlmModelSelection(
-    reasoning=GEMINI_3_1_PRO_MODEL_ID,
+    reasoning=GEMINI_3_6_FLASH_MODEL_ID,
     standard=GEMINI_3_6_FLASH_MODEL_ID,
     cheap=GEMINI_3_5_FLASH_LITE_MODEL_ID,
 )

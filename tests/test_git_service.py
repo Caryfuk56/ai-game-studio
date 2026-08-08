@@ -69,3 +69,37 @@ def test_timeout_returns_failure(monkeypatch, tmp_path) -> None:  # noqa: ANN001
 
     assert result.success is False
     assert result.stderr == "Git command timed out."
+
+
+def test_status_helpers_use_fixed_git_commands(monkeypatch, tmp_path) -> None:  # noqa: ANN001
+    calls = []
+
+    def fake_run(command, **kwargs):  # noqa: ANN001
+        calls.append(tuple(command))
+        return Completed()
+
+    monkeypatch.setattr(git_service.subprocess, "run", fake_run)
+
+    git_service.get_current_branch(tmp_path)
+    git_service.get_status(tmp_path)
+    git_service.repository_exists(tmp_path)
+
+    assert calls == [
+        ("git", "branch", "--show-current"),
+        ("git", "status", "--porcelain"),
+        ("git", "rev-parse", "--is-inside-work-tree"),
+    ]
+
+
+def test_dirty_status_returns_unclean(monkeypatch, tmp_path) -> None:  # noqa: ANN001
+    def fake_run(command, **kwargs):  # noqa: ANN001
+        completed = Completed()
+        completed.stdout = " M file.py\n"
+        return completed
+
+    monkeypatch.setattr(git_service.subprocess, "run", fake_run)
+
+    result = git_service.is_clean(tmp_path)
+
+    assert result.success is False
+    assert "uncommitted changes" in result.stderr

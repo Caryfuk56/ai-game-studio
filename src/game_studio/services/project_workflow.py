@@ -21,6 +21,7 @@ from game_studio.domain.project import (
     WorkflowErrorCode,
     utc_now,
 )
+from game_studio.services import messenger
 from game_studio.services.brief_markdown import render_project_brief
 from game_studio.services.git import GitCommandResult, commit_all, initialize_repository
 from game_studio.services.project_brief_creator import (
@@ -32,6 +33,7 @@ from game_studio.services.project_storage import (
     create_named_project_workspace,
     delete_project_workspace,
     read_brief_markdown,
+    read_production_plan_json,
     read_project_path,
     read_project_state,
     read_registry_entries_lenient,
@@ -306,6 +308,11 @@ def open_project(project_id: str) -> ProjectOpenResult:
     try:
         project = read_project_state(project_id)
         markdown = read_brief_markdown(project)
+        production_plan_json = (
+            read_production_plan_json(project)
+            if project.production_plan is not None
+            else None
+        )
     except (ProjectStorageError, ValueError) as error:
         message = _message(
             MessageSource.SYSTEM, MessageType.ERROR, _safe_error_text(error)
@@ -319,6 +326,7 @@ def open_project(project_id: str) -> ProjectOpenResult:
         success=True,
         project=project,
         brief_markdown=markdown,
+        production_plan_json=production_plan_json,
         messages=project.messages,
     )
 
@@ -440,7 +448,7 @@ def _failure(
 
 
 def _message(source: MessageSource, type: MessageType, text: str) -> UserMessage:
-    return UserMessage(source=source, type=type, text=text)
+    return messenger.message(source, type, text)
 
 
 def _safe_error_text(error: Exception) -> str:

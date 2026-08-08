@@ -12,17 +12,12 @@ class GeminiModelOption:
     description: str
 
 
-GEMINI_3_1_PRO_MODEL_ID = "gemini-3.1-pro"
+GEMINI_3_1_PRO_PREVIEW_MODEL_ID = "gemini-3.1-pro-preview"
 GEMINI_3_6_FLASH_MODEL_ID = "gemini-3.6-flash"
 GEMINI_3_5_FLASH_MODEL_ID = "gemini-3.5-flash"
 GEMINI_3_5_FLASH_LITE_MODEL_ID = "gemini-3.5-flash-lite"
 
 SUPPORTED_GEMINI_MODELS: tuple[GeminiModelOption, ...] = (
-    GeminiModelOption(
-        model_id=GEMINI_3_1_PRO_MODEL_ID,
-        label="Gemini 3.1 Pro",
-        description="Highest-quality reasoning model for complex analysis and coding.",
-    ),
     GeminiModelOption(
         model_id=GEMINI_3_6_FLASH_MODEL_ID,
         label="Gemini 3.6 Flash",
@@ -37,6 +32,11 @@ SUPPORTED_GEMINI_MODELS: tuple[GeminiModelOption, ...] = (
         model_id=GEMINI_3_5_FLASH_LITE_MODEL_ID,
         label="Gemini 3.5 Flash-Lite",
         description="Lowest-cost, low-latency model for simple or high-volume tasks.",
+    ),
+    GeminiModelOption(
+        model_id=GEMINI_3_1_PRO_PREVIEW_MODEL_ID,
+        label="Gemini 3.1 Pro Preview",
+        description="Preview Pro reasoning model for complex analysis and coding.",
     ),
 )
 
