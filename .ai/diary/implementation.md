@@ -10,3 +10,5 @@
 - Reuse the existing project message model through a deterministic Messenger helper instead of adding a parallel message system.
 - Plan the first deterministic Director scheduling cycle that prepares one work task from an approved production plan without executing downstream capabilities.
 - Keep approved production plans immutable by adding separate runtime execution state and a lightweight work-task registry.
+- Plan generic analytical-agent work-task execution and review so prepared task JSON, runtime registry, execution state, generated artifacts, and diary entries are all used by the production process.
+- Keep the execution path bounded to one active work task, three review attempts, immutable production plans, and no unused runtime scratch files.

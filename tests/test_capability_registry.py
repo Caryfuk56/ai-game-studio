@@ -12,6 +12,27 @@ def test_capability_registry_loads_existing_json() -> None:
     assert "messenger" in registry.available_names()
 
 
+def test_workflow_capability_contracts_use_artifact_names() -> None:
+    registry = capability_registry.load_capability_registry()
+    workflow_names = {
+        "task_planner",
+        "code_workflow",
+        "qa_workflow",
+        "asset_generation",
+    }
+    workflow_terms = [
+        term
+        for capability in registry.capabilities
+        if capability.name in workflow_names
+        for term in [*capability.inputs, *capability.outputs]
+    ]
+    workflow_text = " ".join(workflow_terms)
+
+    assert "project repository" not in workflow_text
+    assert "implementation tasks" not in workflow_text
+    assert "playable game build" not in workflow_text
+
+
 def test_duplicate_capability_names_are_rejected() -> None:
     payload = {
         "capabilities": [

@@ -104,6 +104,29 @@ def test_project_planner_validation_error_includes_detail() -> None:
         )
 
     assert "project-plan.md" in str(error.value)
+    assert "What happened:" in str(error.value)
+    assert "Fix:" in str(error.value)
+
+
+def test_project_planner_rejects_project_repository_input_readably() -> None:
+    registry = load_capability_registry()
+    response = make_production_plan().model_dump()
+    response["tasks"][1]["required_inputs"] = ["project repository"]
+
+    def model_factory(profile: ModelProfile) -> FakeModel:
+        return FakeModel(response)
+
+    with pytest.raises(ProductionPlannerError) as error:
+        run_project_planner(
+            brief_markdown="# Brief",
+            capability_registry=registry,
+            model_factory=model_factory,
+        )
+
+    message = str(error.value)
+    assert "project repository" in message
+    assert "Director cannot read" in message
+    assert "implementation-tasks.json" in message
 
 
 def test_project_planner_provider_not_found_is_controlled() -> None:
@@ -158,3 +181,5 @@ def test_project_planner_input_includes_brief_and_registry() -> None:
 
     assert "# Brief" in prompt
     assert "project_planner" in prompt
+    assert "Do not use spaces in artifact names" in prompt
+    assert "project repository" in prompt

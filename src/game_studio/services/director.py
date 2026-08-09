@@ -152,6 +152,13 @@ def start_director_cycle(
         )
         selected_task = select_next_task(executable)
         if selected_task is None:
+            block_reason = describe_no_executable_task_reason(
+                document=document,
+                execution_state=execution_state,
+                work_registry=work_registry,
+                project=project,
+                capability_registry=registry,
+            )
             updated_state = execution_state.model_copy(
                 update={
                     "workflow_status": DirectorWorkflowStatus.BLOCKED,
@@ -165,7 +172,9 @@ def start_director_cycle(
                 None,
                 [
                     *messages,
-                    messenger.warning("No executable production task is ready."),
+                    messenger.warning(
+                        "No executable production task is ready. " + block_reason
+                    ),
                 ],
                 status=DirectorWorkflowStatus.BLOCKED,
                 error_code=DirectorErrorCode.NO_EXECUTABLE_TASK,
@@ -387,6 +396,37 @@ def select_next_task(tasks: list[ProductionTask]) -> ProductionTask | None:
     return tasks[0]
 
 
+def describe_no_executable_task_reason(
+    *,
+    document: ProductionPlanDocument,
+    execution_state: ExecutionState,
+    work_registry: WorkTaskRegistry,
+    project: ProjectState,
+    capability_registry: CapabilityRegistry,
+) -> str:
+    """Explain why the Director cannot schedule another task right now."""
+    if execution_state.paused:
+        return "Director is paused."
+    if execution_state.active_work_task_id is not None:
+        return f"Active work task {execution_state.active_work_task_id} is still open."
+
+    reasons = [
+        _task_not_ready_reason(
+            task=task,
+            document=document,
+            execution_state=execution_state,
+            work_registry=work_registry,
+            project=project,
+            capability_registry=capability_registry,
+        )
+        for task in document.plan.tasks
+    ]
+    incomplete_reasons = [reason for reason in reasons if reason]
+    if not incomplete_reasons:
+        return "All production tasks are completed; the production queue has ended."
+    return " ".join(incomplete_reasons)[:900]
+
+
 def resolve_execution_capability(
     task: ProductionTask,
     registry: CapabilityRegistry,
@@ -399,6 +439,70 @@ def resolve_execution_capability(
             continue
         if capability.type in {CapabilityType.AGENT, CapabilityType.WORKFLOW}:
             return capability
+    return None
+
+
+def _task_not_ready_reason(
+    *,
+    task: ProductionTask,
+    document: ProductionPlanDocument,
+    execution_state: ExecutionState,
+    work_registry: WorkTaskRegistry,
+    project: ProjectState,
+    capability_registry: CapabilityRegistry,
+) -> str | None:
+    status = execution_state.task_statuses.get(task.id, RuntimeTaskStatus.PENDING)
+    if status is RuntimeTaskStatus.COMPLETED:
+        return None
+
+    prepared = _prepared_work_task_for_source(work_registry, task.id)
+    if prepared is not None:
+        return (
+            f"{task.id} has prepared work task {prepared.id} "
+            f"in state {prepared.status.value}."
+        )
+
+    incomplete_dependencies = [
+        dependency_id
+        for dependency_id in task.blocked_by
+        if execution_state.task_statuses.get(dependency_id)
+        is not RuntimeTaskStatus.COMPLETED
+    ]
+    if incomplete_dependencies:
+        return (
+            f"{task.id} waits for dependencies: {', '.join(incomplete_dependencies)}."
+        )
+
+    if resolve_execution_capability(task, capability_registry) is None:
+        return f"{task.id} has no available executable capability."
+
+    missing_inputs = [
+        artifact_name
+        for artifact_name in task.required_inputs
+        if not required_input_exists(
+            project=project,
+            document=document,
+            execution_state=execution_state,
+            artifact_name=artifact_name,
+        )
+    ]
+    if missing_inputs:
+        return f"{task.id} waits for artifacts: {', '.join(missing_inputs)}."
+
+    if status is RuntimeTaskStatus.FAILED:
+        return f"{task.id} is failed and needs human recovery."
+    if status is RuntimeTaskStatus.WAITING_FOR_HUMAN_REVIEW:
+        return f"{task.id} is waiting for human review."
+    return f"{task.id} is {status.value} but could not be scheduled."
+
+
+def _prepared_work_task_for_source(
+    registry: WorkTaskRegistry,
+    source_task_id: str,
+) -> WorkTaskRegistryEntry | None:
+    for entry in registry.tasks:
+        if entry.source_task_id == source_task_id:
+            return entry
     return None
 
 

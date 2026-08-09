@@ -16,6 +16,7 @@ class RuntimeTaskStatus(StrEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     FAILED = "failed"
+    WAITING_FOR_HUMAN_REVIEW = "waiting_for_human_review"
 
 
 class WorkTaskComplexity(StrEnum):
@@ -36,6 +37,7 @@ class DirectorWorkflowStatus(StrEnum):
     FAILED = "failed"
     COMPLETED = "completed"
     PAUSED = "paused"
+    WAITING_FOR_HUMAN_REVIEW = "waiting_for_human_review"
 
 
 class DirectorErrorCode(StrEnum):
@@ -49,7 +51,46 @@ class DirectorErrorCode(StrEnum):
     CONTEXT_ERROR = "context_error"
     SUMMARIZER_ERROR = "summarizer_error"
     TASK_WRITER_ERROR = "task_writer_error"
+    EXECUTION_ERROR = "execution_error"
+    REVIEW_ERROR = "review_error"
     STORAGE_ERROR = "storage_error"
+
+
+class WorkTaskReviewSeverity(StrEnum):
+    """Review finding severity for work-task artifacts."""
+
+    CRITICAL = "critical"
+    MAJOR = "major"
+    MEDIUM = "medium"
+    MINOR = "minor"
+
+
+class WorkTaskReviewVerdict(StrEnum):
+    """Review verdict for a generated work-task artifact."""
+
+    APPROVED = "approved"
+    CHANGES_REQUESTED = "changes_requested"
+
+
+class WorkTaskReviewFinding(BaseModel):
+    """One generic work-task review finding."""
+
+    model_config = ConfigDict(frozen=True)
+
+    severity: WorkTaskReviewSeverity
+    message: str = Field(min_length=1, max_length=800)
+    suggested_correction: str | None = Field(default=None, max_length=800)
+
+
+class WorkTaskReviewResult(BaseModel):
+    """Generic review result for a generated work-task artifact."""
+
+    model_config = ConfigDict(frozen=True)
+
+    verdict: WorkTaskReviewVerdict
+    summary: str = Field(min_length=1, max_length=1200)
+    findings: list[WorkTaskReviewFinding] = Field(default_factory=list, max_length=20)
+    requested_corrections: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ExecutionState(BaseModel):
@@ -76,6 +117,10 @@ class WorkTaskRegistryEntry(BaseModel):
     assigned_capability: str = Field(min_length=1, max_length=80)
     status: RuntimeTaskStatus = RuntimeTaskStatus.READY
     task_file: str = Field(min_length=1, max_length=300)
+    review_attempts: int = Field(default=0, ge=0, le=20)
+    output_files: list[str] = Field(default_factory=list, max_length=12)
+    last_review: WorkTaskReviewResult | None = None
+    last_error: str | None = Field(default=None, max_length=1000)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -93,7 +138,7 @@ class ContextArtifact(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     path: str = Field(min_length=1, max_length=300)
-    content: str = Field(min_length=1, max_length=12000)
+    content: str = Field(min_length=1, max_length=60000)
 
 
 class SelectedTaskContext(BaseModel):
@@ -103,7 +148,7 @@ class SelectedTaskContext(BaseModel):
     production_task_name: str = Field(min_length=1, max_length=120)
     assigned_capability: str = Field(min_length=1, max_length=80)
     capability_description: str = Field(min_length=1, max_length=1000)
-    project_brief_markdown: str = Field(min_length=1, max_length=12000)
+    project_brief_markdown: str = Field(min_length=1, max_length=60000)
     artifacts: list[ContextArtifact] = Field(default_factory=list, max_length=12)
 
 
@@ -164,6 +209,29 @@ class WorkTaskSpec(BaseModel):
             if not item.strip():
                 raise ValueError("Work-task list items must not be blank.")
         return value
+
+
+class CapabilityExecutionArtifactResult(BaseModel):
+    """Structured result returned by an analytical agent capability."""
+
+    artifact_markdown: str = Field(min_length=1, max_length=40000)
+    summary: str = Field(min_length=1, max_length=1200)
+    warnings: list[str] = Field(default_factory=list, max_length=10)
+
+
+class WorkTaskExecutionResult(BaseModel):
+    """Result returned by work-task execution."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    success: bool
+    status: DirectorWorkflowStatus
+    project_id: str | None = None
+    project: ProjectState | None = None
+    execution_state: ExecutionState | None = None
+    work_task: WorkTaskRegistryEntry | None = None
+    messages: list[UserMessage] = Field(default_factory=list)
+    error_code: DirectorErrorCode | None = None
 
 
 class DirectorResult(BaseModel):

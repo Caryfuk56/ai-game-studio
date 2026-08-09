@@ -11,6 +11,7 @@ KNOWN_PROMPTS = {
     "production_planner.md",
     "task_writer.md",
     "planning/project_plan_reviewer.md",
+    "work_task_reviewer.md",
 }
 KNOWN_JSON_ASSETS = {"agents_tools_definition.json"}
 
@@ -22,6 +23,21 @@ def load_prompt(prompt_name: str) -> str:
     prompt_path = (PROMPT_ROOT / prompt_name).resolve()
     if PROMPT_ROOT.resolve() not in prompt_path.parents:
         raise ValueError(f"Prompt path escaped prompt root: {prompt_name}.")
+    return prompt_path.read_text(encoding="utf-8")
+
+
+def load_capability_prompt(relative_path: str) -> str:
+    """Load capability instructions from a safe registry relative path."""
+    if relative_path in {"", ".", ".."}:
+        raise ValueError("Capability prompt path is invalid.")
+    prompt_path = (PROMPT_ROOT / relative_path).resolve()
+    prompt_root = PROMPT_ROOT.resolve()
+    if prompt_root not in prompt_path.parents:
+        raise ValueError(
+            f"Capability prompt path escaped prompt root: {relative_path}."
+        )
+    if not prompt_path.is_file():
+        raise FileNotFoundError(f"Capability prompt is missing: {relative_path}.")
     return prompt_path.read_text(encoding="utf-8")
 
 
