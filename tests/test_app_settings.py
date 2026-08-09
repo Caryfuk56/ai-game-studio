@@ -2,6 +2,10 @@ from pathlib import Path
 
 import pytest
 
+from game_studio.config.image_models import (
+    DEFAULT_IMAGE_MODEL_ID,
+    GEMINI_3_1_FLASH_IMAGE_MODEL_ID,
+)
 from game_studio.services import settings_storage
 
 
@@ -20,6 +24,7 @@ def test_missing_settings_file_returns_default(monkeypatch, tmp_path) -> None:  
     settings = settings_storage.load_settings()
 
     assert settings.workspace_root == str((tmp_path / "default-workspace").resolve())
+    assert settings.image_model == DEFAULT_IMAGE_MODEL_ID
 
 
 def test_saved_workspace_root_survives_reload(monkeypatch, tmp_path) -> None:  # noqa: ANN001
@@ -32,6 +37,24 @@ def test_saved_workspace_root_survives_reload(monkeypatch, tmp_path) -> None:  #
     assert saved.workspace_root == str(workspace.resolve())
     assert reloaded == saved
     assert workspace.is_dir()
+    assert reloaded.image_model == DEFAULT_IMAGE_MODEL_ID
+
+
+def test_saved_image_model_survives_reload(monkeypatch, tmp_path) -> None:  # noqa: ANN001
+    isolate_settings(monkeypatch, tmp_path)
+
+    saved = settings_storage.save_image_model(GEMINI_3_1_FLASH_IMAGE_MODEL_ID)
+    reloaded = settings_storage.load_settings()
+
+    assert saved.image_model == GEMINI_3_1_FLASH_IMAGE_MODEL_ID
+    assert reloaded.image_model == GEMINI_3_1_FLASH_IMAGE_MODEL_ID
+
+
+def test_invalid_image_model_is_rejected(monkeypatch, tmp_path) -> None:  # noqa: ANN001
+    isolate_settings(monkeypatch, tmp_path)
+
+    with pytest.raises(settings_storage.SettingsStorageError):
+        settings_storage.save_image_model("imagen-old-preview")
 
 
 def test_invalid_workspace_root_is_rejected(monkeypatch, tmp_path) -> None:  # noqa: ANN001

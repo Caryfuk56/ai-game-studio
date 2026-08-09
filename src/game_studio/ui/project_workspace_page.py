@@ -9,6 +9,7 @@ from game_studio.domain.director import (
     DirectorWorkflowStatus,
     ExecutionState,
     RuntimeTaskStatus,
+    WorkTaskRegistry,
     WorkTaskRegistryEntry,
     WorkTaskSpec,
 )
@@ -32,6 +33,8 @@ from game_studio.services.production_planning_workflow import (
 )
 from game_studio.services.project_storage import (
     ProjectStorageError,
+    project_binary_exists,
+    read_project_binary,
     read_project_document,
 )
 from game_studio.services.project_workflow import (
@@ -39,7 +42,14 @@ from game_studio.services.project_workflow import (
     open_project,
     revise_project_brief,
 )
-from game_studio.services.work_task_execution import execute_work_task
+from game_studio.services.visual_reference_workflow import (
+    approve_visual_reference_candidate,
+    read_visual_reference_state,
+)
+from game_studio.services.work_task_dispatch import (
+    execute_active_work_task,
+    rerun_work_task,
+)
 from game_studio.ui.session import (
     get_model_selection_state,
     get_open_project_id,
@@ -84,6 +94,10 @@ def render_project_workspace_page() -> None:
             _render_production_plan(result.production_plan_json)
         elif selected_type == "json" and selected_path is not None:
             _render_json_document(project, selected_path)
+        elif selected_type == "image" and selected_path is not None:
+            _render_image_document(project, selected_path)
+        elif selected_type == "code" and selected_path is not None:
+            _render_code_document(project, selected_path)
         elif selected_path is not None:
             _render_markdown_document(project, selected_path)
         else:
@@ -229,6 +243,22 @@ def _render_json_document(project, relative_path: str) -> None:  # noqa: ANN001
         st.warning("Document could not be read.")
 
 
+def _render_image_document(project, relative_path: str) -> None:  # noqa: ANN001
+    try:
+        st.image(read_project_binary(project, relative_path))
+    except ProjectStorageError:
+        st.warning("Image could not be read.")
+
+
+def _render_code_document(project, relative_path: str) -> None:  # noqa: ANN001
+    try:
+        content = read_project_document(project, relative_path)
+    except ProjectStorageError:
+        st.warning("File could not be read.")
+        return
+    st.code(content, language=_code_language(relative_path))
+
+
 def _document_options(
     project,  # noqa: ANN001
     production_plan_json: str | None,
@@ -238,9 +268,36 @@ def _document_options(
     }
     if production_plan_json is not None:
         options["Production plan"] = ("production_plan", None)
+    try:
+        reference_image_exists = project_binary_exists(
+            project,
+            "studio/reference-image/reference-image.png",
+        )
+    except (AttributeError, ProjectStorageError):
+        reference_image_exists = False
+    if reference_image_exists:
+        options["Reference image"] = (
+            "image",
+            "studio/reference-image/reference-image.png",
+        )
+    try:
+        visual_reference_exists = project_binary_exists(
+            project,
+            "studio/visual-reference.png",
+        )
+    except (AttributeError, ProjectStorageError):
+        visual_reference_exists = False
+    if visual_reference_exists:
+        options["visual-reference.png"] = ("image", "studio/visual-reference.png")
     for output_file in _generated_document_outputs(project):
-        document_type = "json" if output_file.endswith(".json") else "markdown"
-        options[output_file] = (document_type, f"studio/{output_file}")
+        output_path = _displayable_output_path(output_file)
+        if output_file.endswith(".png"):
+            document_type = "image"
+        elif output_file.endswith((".html", ".css", ".js")):
+            document_type = "code"
+        else:
+            document_type = "json" if output_file.endswith(".json") else "markdown"
+        options[output_file] = (document_type, output_path)
     return options
 
 
@@ -261,7 +318,27 @@ def _generated_document_outputs(project) -> list[str]:  # noqa: ANN001
 
 
 def _is_displayable_output(output_file: str) -> bool:
-    return output_file.endswith(".md") or output_file.endswith(".json")
+    if output_file.startswith("repository/"):
+        return output_file.endswith((".md", ".html", ".css", ".js"))
+    if output_file.startswith("reference-image/"):
+        return output_file.endswith((".md", ".json", ".png"))
+    return output_file.endswith((".md", ".json", ".png"))
+
+
+def _displayable_output_path(output_file: str) -> str:
+    if output_file.startswith("repository/"):
+        return output_file
+    return f"studio/{output_file}"
+
+
+def _code_language(relative_path: str) -> str:
+    if relative_path.endswith(".html"):
+        return "html"
+    if relative_path.endswith(".css"):
+        return "css"
+    if relative_path.endswith(".js"):
+        return "javascript"
+    return "text"
 
 
 def _render_director_state(project) -> None:  # noqa: ANN001
@@ -309,6 +386,8 @@ def _render_director_state(project) -> None:  # noqa: ANN001
                     st.json(work_task.model_dump(mode="json"))
                 except (ProjectStorageError, ValidationError):
                     st.warning("Work-task document could not be read.")
+                if active_entry.assigned_capability == "visual_reference_workflow":
+                    _render_visual_reference_controls(project, active_entry)
                 block_reason = _work_task_execution_block_reason(
                     execution_state,
                     active_entry,
@@ -317,7 +396,7 @@ def _render_director_state(project) -> None:  # noqa: ANN001
                     st.caption(block_reason)
                 if st.button("Execute Work Task", disabled=block_reason is not None):
                     with st.spinner("Executing active work task..."):
-                        updated = execute_work_task(
+                        updated = execute_active_work_task(
                             project.project_id,
                             active_entry.id,
                             model_selection=get_model_selection_state(),
@@ -331,6 +410,105 @@ def _render_director_state(project) -> None:  # noqa: ANN001
                     ):
                         refresh_project_navigation_cache()
                         st.rerun()
+        if registry.tasks:
+            _render_stored_work_tasks(project, execution_state, registry)
+
+
+def _render_stored_work_tasks(
+    project,  # noqa: ANN001
+    execution_state: ExecutionState | None,
+    registry: WorkTaskRegistry,
+) -> None:
+    st.markdown("#### Stored work tasks")
+    for entry in registry.tasks:
+        title = _stored_work_task_title(project, entry)
+        with st.expander(
+            f"{entry.id}: {title} ({entry.status.value})",
+            expanded=False,
+        ):
+            st.write(f"Assigned capability: {entry.assigned_capability}")
+            st.write(f"Source production task: {entry.source_task_id}")
+            st.caption(entry.task_file)
+            if entry.output_files:
+                st.write("Outputs: " + ", ".join(entry.output_files))
+            if entry.last_error:
+                st.warning(entry.last_error)
+            block_reason = _work_task_rerun_block_reason(
+                execution_state,
+                registry,
+                entry,
+            )
+            if block_reason is not None:
+                st.caption(block_reason)
+            if st.button(
+                "Rerun Task",
+                key=f"rerun-{entry.id}",
+                disabled=block_reason is not None,
+            ):
+                with st.spinner(f"Rerunning {entry.id}..."):
+                    updated = rerun_work_task(
+                        project.project_id,
+                        entry.id,
+                        model_selection=get_model_selection_state(),
+                    )
+                for message in updated.messages:
+                    _render_message(message)
+                if (
+                    updated.success
+                    or updated.status is DirectorWorkflowStatus.WAITING_FOR_HUMAN_REVIEW
+                ):
+                    refresh_project_navigation_cache()
+                    st.rerun()
+
+
+def _stored_work_task_title(
+    project,  # noqa: ANN001
+    entry: WorkTaskRegistryEntry,
+) -> str:
+    try:
+        work_task = WorkTaskSpec.model_validate_json(
+            read_project_document(project, entry.task_file)
+        )
+        return work_task.title
+    except (ProjectStorageError, ValidationError):
+        return entry.source_task_id
+
+
+def _render_visual_reference_controls(
+    project,  # noqa: ANN001
+    active_entry: WorkTaskRegistryEntry,
+) -> None:
+    try:
+        state = read_visual_reference_state(project)
+    except ProjectStorageError:
+        return
+    st.write(f"Visual reference status: {state.status.value}")
+    st.write(f"Image model: {state.image_model}")
+    st.write(f"Attempts: {state.attempts}")
+    if state.last_error:
+        st.warning(state.last_error)
+    if state.latest_candidate_path:
+        try:
+            st.image(read_project_binary(project, state.latest_candidate_path))
+        except ProjectStorageError:
+            st.warning("Latest visual reference candidate could not be read.")
+    if (
+        active_entry.status is RuntimeTaskStatus.WAITING_FOR_HUMAN_REVIEW
+        and state.latest_candidate_path
+    ):
+        correction = st.text_area("Visual reference correction")
+        if st.button("Approve Visual Reference"):
+            updated = approve_visual_reference_candidate(
+                project.project_id,
+                work_task_id=active_entry.id,
+                human_correction_prompt=correction or None,
+                model_selection=get_model_selection_state(),
+            )
+            for message in updated.messages:
+                _render_message(message)
+            if updated.success:
+                refresh_project_navigation_cache()
+                st.rerun()
 
 
 def _director_start_block_reason(project) -> str | None:  # noqa: ANN001
@@ -362,4 +540,37 @@ def _work_task_execution_block_reason(
         RuntimeTaskStatus.IN_PROGRESS,
     }:
         return f"Work task is {active_entry.status.value}."
+    return None
+
+
+def _work_task_rerun_block_reason(
+    execution_state: ExecutionState | None,
+    registry: WorkTaskRegistry,
+    entry: WorkTaskRegistryEntry,
+) -> str | None:
+    if execution_state is None:
+        return "Director state is missing."
+    if execution_state.paused:
+        return "Director is paused. Resume production before rerunning work."
+    active_entry = _find_registry_entry(registry, execution_state.active_work_task_id)
+    if (
+        active_entry is not None
+        and active_entry.id != entry.id
+        and active_entry.status is RuntimeTaskStatus.IN_PROGRESS
+    ):
+        return "A different work task is currently running."
+    if entry.status is not RuntimeTaskStatus.COMPLETED:
+        return "Only completed work tasks can be rerun."
+    return None
+
+
+def _find_registry_entry(
+    registry: WorkTaskRegistry,
+    work_task_id: str | None,
+) -> WorkTaskRegistryEntry | None:
+    if work_task_id is None:
+        return None
+    for candidate in registry.tasks:
+        if candidate.id == work_task_id:
+            return candidate
     return None

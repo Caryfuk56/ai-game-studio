@@ -1,9 +1,18 @@
 import pytest
 from pydantic import ValidationError
 
+from game_studio.domain.production_plan import (
+    ProductionMilestone,
+    ProductionPlan,
+    ProductionPlanProject,
+    ProductionRisk,
+    ProductionTask,
+    ProductionTaskStatus,
+)
 from game_studio.services.capability_registry import load_capability_registry
 from game_studio.validation.production_plan import (
     ProductionPlanValidationError,
+    add_visual_reference_workflow_task,
     validate_generated_production_plan,
 )
 from tests.project_fixtures import make_production_plan
@@ -118,3 +127,144 @@ def test_dependency_cycle_is_rejected() -> None:
 
     with pytest.raises(ProductionPlanValidationError):
         validate_generated_production_plan(plan, load_capability_registry())
+
+
+def test_visual_design_plan_gets_visual_reference_workflow_task() -> None:
+    plan = make_visual_design_plan()
+    registry = load_capability_registry()
+
+    augmented = add_visual_reference_workflow_task(plan, registry)
+
+    visual_reference_task = augmented.tasks[2]
+    assert visual_reference_task.recommended_capabilities == [
+        "visual_reference_workflow"
+    ]
+    assert visual_reference_task.required_inputs == [
+        "project-brief.md",
+        "game-design.md",
+        "visual-design.md",
+    ]
+    assert visual_reference_task.outputs == [
+        "visual-reference.png",
+        "visual-reference.json",
+    ]
+    assert visual_reference_task.blocked_by == ["T02"]
+    assert "T03" in augmented.tasks[1].blocks
+    validate_generated_production_plan(augmented, registry)
+
+
+def test_visual_reference_workflow_is_not_duplicated() -> None:
+    plan = make_visual_design_plan()
+    registry = load_capability_registry()
+    augmented = add_visual_reference_workflow_task(plan, registry)
+
+    second = add_visual_reference_workflow_task(augmented, registry)
+
+    assert [task.id for task in second.tasks] == ["T01", "T02", "T03"]
+
+
+def test_visual_reference_workflow_blocks_visual_reference_consumers() -> None:
+    plan = make_visual_reference_consumer_plan()
+    registry = load_capability_registry()
+
+    augmented = add_visual_reference_workflow_task(plan, registry)
+
+    visual_task = next(task for task in augmented.tasks if task.id == "T04")
+    consumer_task = next(task for task in augmented.tasks if task.id == "T03")
+    visual_design_task = next(task for task in augmented.tasks if task.id == "T02")
+    assert visual_task.recommended_capabilities == ["visual_reference_workflow"]
+    assert visual_task.blocked_by == ["T02"]
+    assert visual_task.blocks == ["T03"]
+    assert consumer_task.blocked_by == ["T02", "T04"]
+    assert set(visual_design_task.blocks) == {"T03", "T04"}
+    validate_generated_production_plan(augmented, registry)
+
+
+def test_plain_plan_does_not_gain_visual_reference_workflow() -> None:
+    plan = make_production_plan()
+
+    augmented = add_visual_reference_workflow_task(plan, load_capability_registry())
+
+    assert augmented == plan
+
+
+def make_visual_design_plan() -> ProductionPlan:
+    return ProductionPlan(
+        project=ProductionPlanProject(
+            title="Moon Orchard",
+            summary="Create a small puzzle game.",
+        ),
+        milestones=[
+            ProductionMilestone(
+                id="M01",
+                name="Design ready",
+                description="Game and visual design are ready.",
+                acceptance_criteria=["Design artifacts exist."],
+                blocked_by=[],
+                status=ProductionTaskStatus.PENDING,
+            )
+        ],
+        tasks=[
+            ProductionTask(
+                id="T01",
+                name="Define game design",
+                description="Create game-design.md.",
+                recommended_capabilities=["game_designer"],
+                required_inputs=["project-brief.md"],
+                outputs=["game-design.md"],
+                acceptance_criteria=["Game design exists."],
+                blocked_by=[],
+                blocks=["T02"],
+                milestone="M01",
+                status=ProductionTaskStatus.READY,
+            ),
+            ProductionTask(
+                id="T02",
+                name="Define visual direction",
+                description="Create visual-design.md.",
+                recommended_capabilities=["art_director"],
+                required_inputs=["project-brief.md", "game-design.md"],
+                outputs=["visual-design.md"],
+                acceptance_criteria=["Visual design exists."],
+                blocked_by=["T01"],
+                blocks=[],
+                milestone="M01",
+                status=ProductionTaskStatus.PENDING,
+            ),
+        ],
+        risks=[
+            ProductionRisk(
+                id="R01",
+                description="Visual scope could grow.",
+                severity="low",
+                mitigation="Keep visual reference to one image.",
+            )
+        ],
+    )
+
+
+def make_visual_reference_consumer_plan() -> ProductionPlan:
+    plan = make_visual_design_plan()
+    tasks = [
+        *plan.tasks,
+        ProductionTask(
+            id="T03",
+            name="Prepare implementation tasks",
+            description="Create implementation-tasks.json.",
+            recommended_capabilities=["task_planner"],
+            required_inputs=[
+                "project-brief.md",
+                "game-design.md",
+                "visual-design.md",
+                "visual-reference.png",
+            ],
+            outputs=["implementation-tasks.json"],
+            acceptance_criteria=["Implementation tasks exist."],
+            blocked_by=["T02"],
+            blocks=[],
+            milestone="M01",
+            status=ProductionTaskStatus.PENDING,
+        ),
+    ]
+    tasks[1] = tasks[1].model_copy(update={"blocks": ["T03"]})
+    return plan.model_copy(update={"tasks": tasks})

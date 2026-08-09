@@ -204,6 +204,50 @@ def project_document_exists(project: ProjectState, relative_path: str) -> bool:
     return document_path.is_file()
 
 
+def write_project_binary(
+    project: ProjectState,
+    relative_path: str,
+    content: bytes,
+) -> None:
+    """Persist a binary artifact under the project workspace."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    _safe_write_bytes(document_path, content)
+
+
+def read_project_binary(project: ProjectState, relative_path: str) -> bytes:
+    """Read a binary artifact under the project workspace."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    try:
+        return document_path.read_bytes()
+    except OSError as error:
+        raise ProjectStorageError("Could not read project binary artifact.") from error
+
+
+def project_binary_exists(project: ProjectState, relative_path: str) -> bool:
+    """Return whether a project-relative binary artifact exists."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    return document_path.is_file()
+
+
+def write_repository_file(
+    project: ProjectState,
+    relative_path: str,
+    content: str,
+) -> None:
+    """Persist a trusted text file under the generated game repository."""
+    _validate_repository_relative_path(relative_path)
+    write_project_document(project, f"repository/{relative_path}", content)
+
+
+def repository_file_exists(project: ProjectState, relative_path: str) -> bool:
+    """Return whether a trusted generated game repository file exists."""
+    _validate_repository_relative_path(relative_path)
+    return project_document_exists(project, f"repository/{relative_path}")
+
+
 def append_project_log(project: ProjectState, log_name: str, content: str) -> None:
     """Append a line to a project log file under logs/."""
     if "/" in log_name or "\\" in log_name or log_name in {"", ".", ".."}:
@@ -336,11 +380,31 @@ def _resolve_relative_document_path(project_path: Path, relative_path: str) -> P
     return path
 
 
+def _validate_repository_relative_path(relative_path: str) -> None:
+    if relative_path in {"", ".", ".."}:
+        raise ProjectStorageError("Repository file path is invalid.")
+    if "\\" in relative_path:
+        raise ProjectStorageError("Repository file path must use '/' separators.")
+    parts = relative_path.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        raise ProjectStorageError("Repository file path contains unsafe segments.")
+
+
 def _safe_write_text(path: Path, content: str) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
         temp_path.write_text(content, encoding="utf-8")
+        temp_path.replace(path)
+    except OSError as error:
+        raise ProjectStorageError(f"Could not write {path.name}.") from error
+
+
+def _safe_write_bytes(path: Path, content: bytes) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        temp_path.write_bytes(content)
         temp_path.replace(path)
     except OSError as error:
         raise ProjectStorageError(f"Could not write {path.name}.") from error

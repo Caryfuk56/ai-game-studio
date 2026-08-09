@@ -54,6 +54,7 @@ from game_studio.services.director_storage import (
 from game_studio.services.project_storage import (
     ProjectStorageError,
     append_project_log,
+    project_binary_exists,
     read_brief_markdown,
     read_production_plan_json,
     read_project_document,
@@ -534,6 +535,11 @@ def required_input_exists(
     ):
         return False
     generated_path = _generated_artifact_path(artifact_name)
+    if _is_binary_artifact(artifact_name):
+        try:
+            return project_binary_exists(project, generated_path)
+        except ProjectStorageError:
+            return False
     try:
         read_project_document(project, generated_path)
     except ProjectStorageError:
@@ -556,7 +562,11 @@ def collect_selected_context(
             artifact_path = _generated_artifact_path(artifact_name)
         if artifact_path in seen:
             continue
-        content = read_project_document(project, artifact_path)
+        content = (
+            f"{artifact_name} exists at {artifact_path}."
+            if _is_binary_artifact(artifact_name)
+            else read_project_document(project, artifact_path)
+        )
         artifacts.append(
             ContextArtifact(
                 name=artifact_name,
@@ -671,6 +681,10 @@ def _validate_artifact_name(artifact_name: str) -> None:
         raise ValueError("Artifact name must not contain path separators.")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", artifact_name):
         raise ValueError("Artifact name contains unsupported characters.")
+
+
+def _is_binary_artifact(artifact_name: str) -> bool:
+    return artifact_name.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
 
 
 def _producer_for_artifact(

@@ -10,7 +10,10 @@ KNOWN_PROMPTS = {
     "project_brief_creator.md",
     "production_planner.md",
     "task_writer.md",
+    "graphic_prompt_writer.md",
+    "graphic_qa.md",
     "planning/project_plan_reviewer.md",
+    "visual_asset_requirement.md",
     "work_task_reviewer.md",
 }
 KNOWN_JSON_ASSETS = {"agents_tools_definition.json"}
