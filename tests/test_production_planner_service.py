@@ -9,6 +9,10 @@ from game_studio.services.production_planner import (
     run_project_planner,
 )
 from tests.project_fixtures import make_production_plan
+from tests.test_production_plan_models import (
+    make_visual_design_plan,
+    make_visual_reference_consumer_plan,
+)
 
 
 class FakeStructuredModel:
@@ -86,6 +90,49 @@ def test_project_planner_accepts_missing_optional_risks() -> None:
     )
 
     assert plan.risks == []
+
+
+def test_project_planner_adds_visual_reference_workflow_after_visual_design() -> None:
+    registry = load_capability_registry()
+
+    def model_factory(profile: ModelProfile) -> FakeModel:
+        return FakeModel(make_visual_design_plan().model_dump())
+
+    plan = run_project_planner(
+        brief_markdown="# Brief",
+        capability_registry=registry,
+        model_factory=model_factory,
+    )
+
+    visual_reference_tasks = [
+        task
+        for task in plan.tasks
+        if "visual_reference_workflow" in task.recommended_capabilities
+    ]
+    assert len(visual_reference_tasks) == 1
+    assert visual_reference_tasks[0].blocked_by == ["T02"]
+
+
+def test_project_planner_repairs_missing_visual_reference_producer() -> None:
+    registry = load_capability_registry()
+
+    def model_factory(profile: ModelProfile) -> FakeModel:
+        return FakeModel(make_visual_reference_consumer_plan().model_dump())
+
+    plan = run_project_planner(
+        brief_markdown="# Brief",
+        capability_registry=registry,
+        model_factory=model_factory,
+    )
+
+    visual_task = next(
+        task
+        for task in plan.tasks
+        if "visual_reference_workflow" in task.recommended_capabilities
+    )
+    consumer = next(task for task in plan.tasks if task.id == "T03")
+    assert visual_task.id in consumer.blocked_by
+    assert consumer.id in visual_task.blocks
 
 
 def test_project_planner_validation_error_includes_detail() -> None:

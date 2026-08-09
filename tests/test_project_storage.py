@@ -87,6 +87,39 @@ def test_project_metadata_and_brief_persist(isolated_storage) -> None:  # noqa: 
     assert project_storage.read_brief_markdown(project) == "# Brief\n"
 
 
+def test_binary_project_artifact_persists(isolated_storage) -> None:  # noqa: ANN001
+    project_id, _ = project_storage.create_named_project_workspace(
+        "Moon_Orchard",
+        "Moon Orchard",
+    )
+    project = make_project(project_id)
+    project_storage.write_project_state(project)
+
+    project_storage.write_project_binary(
+        project,
+        "studio/visual-reference.png",
+        b"\x89PNG\r\n",
+    )
+
+    assert project_storage.project_binary_exists(project, "studio/visual-reference.png")
+    assert (
+        project_storage.read_project_binary(project, "studio/visual-reference.png")
+        == b"\x89PNG\r\n"
+    )
+
+
+def test_binary_project_artifact_rejects_traversal(isolated_storage) -> None:  # noqa: ANN001
+    project_id, _ = project_storage.create_named_project_workspace(
+        "Moon_Orchard",
+        "Moon Orchard",
+    )
+    project = make_project(project_id)
+    project_storage.write_project_state(project)
+
+    with pytest.raises(project_storage.ProjectStorageError):
+        project_storage.write_project_binary(project, "../escape.png", b"bad")
+
+
 def test_registry_update_preserves_unrelated_entries(isolated_storage) -> None:  # noqa: ANN001
     now = utc_now()
     first = ProjectRegistryEntry(

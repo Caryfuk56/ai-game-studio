@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from game_studio.config.image_models import validate_image_model_id
 from game_studio.domain.settings import AppSettings
 
 DEFAULT_WORKSPACE_ROOT = Path.cwd() / "workspaces"
@@ -42,7 +43,10 @@ def save_settings(settings: AppSettings) -> AppSettings:
     except OSError as error:
         raise SettingsStorageError("Workspace root is not accessible.") from error
 
-    persisted = AppSettings(workspace_root=str(workspace_root.resolve()))
+    persisted = AppSettings(
+        workspace_root=str(workspace_root.resolve()),
+        image_model=settings.image_model,
+    )
     _safe_write_text(SETTINGS_PATH, persisted.model_dump_json(indent=2))
     return persisted
 
@@ -50,15 +54,34 @@ def save_settings(settings: AppSettings) -> AppSettings:
 def save_workspace_root(workspace_root: str) -> AppSettings:
     """Validate and persist the workspace root."""
     try:
-        settings = AppSettings(workspace_root=workspace_root)
+        current = load_settings()
+        settings = AppSettings(
+            workspace_root=workspace_root,
+            image_model=current.image_model,
+        )
     except ValidationError as error:
         raise SettingsStorageError("Workspace root is invalid.") from error
+    return save_settings(settings)
+
+
+def save_image_model(image_model: str) -> AppSettings:
+    """Validate and persist the selected image model."""
+    try:
+        validated = validate_image_model_id(image_model.strip())
+        settings = load_settings().model_copy(update={"image_model": validated})
+    except (ValidationError, ValueError) as error:
+        raise SettingsStorageError("Image model is invalid.") from error
     return save_settings(settings)
 
 
 def get_workspace_root() -> Path:
     """Return the configured workspace root."""
     return Path(load_settings().workspace_root).resolve()
+
+
+def get_image_model() -> str:
+    """Return the configured Gemini image model."""
+    return load_settings().image_model
 
 
 def _safe_write_text(path: Path, content: str) -> None:

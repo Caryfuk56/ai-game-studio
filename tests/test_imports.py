@@ -1,5 +1,7 @@
 import importlib
 
+from game_studio.services.prompts import load_prompt
+
 
 def test_application_package_imports() -> None:
     assert importlib.import_module("game_studio")
@@ -45,3 +47,9 @@ def test_streamlit_entry_point_imports_without_starting_server() -> None:
     assert importlib.import_module("game_studio.services.project_plan_reviewer")
     assert importlib.import_module("game_studio.services.production_planning_workflow")
     assert importlib.import_module("game_studio.graph.production_planning")
+
+
+def test_visual_reference_prompts_are_loadable() -> None:
+    assert load_prompt("visual_asset_requirement.md").strip()
+    assert load_prompt("graphic_prompt_writer.md").strip()
+    assert load_prompt("graphic_qa.md").strip()

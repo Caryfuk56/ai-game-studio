@@ -18,7 +18,7 @@ def test_workflow_capability_contracts_use_artifact_names() -> None:
         "task_planner",
         "code_workflow",
         "qa_workflow",
-        "asset_generation",
+        "visual_reference_workflow",
     }
     workflow_terms = [
         term
@@ -31,6 +31,15 @@ def test_workflow_capability_contracts_use_artifact_names() -> None:
     assert "project repository" not in workflow_text
     assert "implementation tasks" not in workflow_text
     assert "playable game build" not in workflow_text
+
+
+def test_visual_reference_capabilities_are_registered() -> None:
+    registry = capability_registry.load_capability_registry()
+
+    assert "visual_reference_workflow" in registry.available_names()
+    assert "graphic_prompt_writer" in registry.available_names()
+    assert "graphic_qa" in registry.available_names()
+    assert "image_generator" in registry.available_names()
 
 
 def test_duplicate_capability_names_are_rejected() -> None:

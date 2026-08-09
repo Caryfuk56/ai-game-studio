@@ -98,6 +98,10 @@ def make_registry_entry(
     )
 
 
+def make_registry(*entries: WorkTaskRegistryEntry) -> WorkTaskRegistry:
+    return WorkTaskRegistry(tasks=list(entries))
+
+
 def test_work_task_execution_button_allowed_for_active_ready_task() -> None:
     assert (
         project_workspace_page._work_task_execution_block_reason(
@@ -125,6 +129,87 @@ def test_work_task_execution_button_blocked_after_human_review_required() -> Non
     )
 
 
+def test_work_task_rerun_allowed_for_completed_task() -> None:
+    state = ExecutionState(
+        project_id="prj_" + "a" * 32,
+        production_plan_version=1,
+        workflow_status=DirectorWorkflowStatus.BLOCKED,
+    )
+
+    assert (
+        project_workspace_page._work_task_rerun_block_reason(
+            state,
+            make_registry(make_registry_entry(RuntimeTaskStatus.COMPLETED)),
+            make_registry_entry(RuntimeTaskStatus.COMPLETED),
+        )
+        is None
+    )
+
+
+def test_work_task_rerun_allowed_when_same_completed_task_is_still_active() -> None:
+    state = make_active_state()
+
+    assert (
+        project_workspace_page._work_task_rerun_block_reason(
+            state,
+            make_registry(make_registry_entry(RuntimeTaskStatus.COMPLETED)),
+            make_registry_entry(RuntimeTaskStatus.COMPLETED),
+        )
+        is None
+    )
+
+
+def test_work_task_rerun_blocked_when_task_not_completed() -> None:
+    state = ExecutionState(
+        project_id="prj_" + "a" * 32,
+        production_plan_version=1,
+        workflow_status=DirectorWorkflowStatus.WAITING_FOR_WORK,
+    )
+
+    assert (
+        project_workspace_page._work_task_rerun_block_reason(
+            state,
+            make_registry(make_registry_entry(RuntimeTaskStatus.READY)),
+            make_registry_entry(RuntimeTaskStatus.READY),
+        )
+        == "Only completed work tasks can be rerun."
+    )
+
+
+def test_work_task_rerun_allowed_when_another_task_is_only_ready() -> None:
+    state = make_active_state().model_copy(update={"active_work_task_id": "WT-002"})
+    completed = make_registry_entry(RuntimeTaskStatus.COMPLETED)
+    active_ready = make_registry_entry(RuntimeTaskStatus.READY).model_copy(
+        update={"id": "WT-002", "source_task_id": "T02"}
+    )
+
+    assert (
+        project_workspace_page._work_task_rerun_block_reason(
+            state,
+            make_registry(completed, active_ready),
+            completed,
+        )
+        is None
+    )
+
+
+def test_work_task_rerun_blocked_when_another_task_is_running() -> None:
+    state = make_active_state().model_copy(update={"active_work_task_id": "WT-002"})
+    completed = make_registry_entry(RuntimeTaskStatus.COMPLETED)
+    active_running = make_registry_entry(RuntimeTaskStatus.IN_PROGRESS).model_copy(
+        update={"id": "WT-002", "source_task_id": "T02"}
+    )
+
+    assert (
+        project_workspace_page._work_task_rerun_block_reason(
+            state,
+            make_registry(completed, active_running),
+            completed,
+        )
+        == "A different work task is currently running."
+    )
+
+
 def test_document_options_include_generated_outputs(monkeypatch) -> None:  # noqa: ANN001
     registry = WorkTaskRegistry(
         tasks=[
@@ -133,6 +218,12 @@ def test_document_options_include_generated_outputs(monkeypatch) -> None:  # noq
                     "output_files": [
                         "game-design.md",
                         "implementation-tasks.json",
+                        "reference-image/reference-image.png",
+                        "reference-image/reference-image.json",
+                        "repository/index.html",
+                        "repository/style.css",
+                        "repository/game.js",
+                        "repository/README.md",
                         "notes.txt",
                     ]
                 }
@@ -143,6 +234,11 @@ def test_document_options_include_generated_outputs(monkeypatch) -> None:  # noq
         project_workspace_page,
         "read_work_task_registry",
         lambda project: registry,
+    )
+    monkeypatch.setattr(
+        project_workspace_page,
+        "project_binary_exists",
+        lambda project, path: path == "studio/reference-image/reference-image.png",
     )
 
     options = project_workspace_page._document_options(
@@ -157,4 +253,20 @@ def test_document_options_include_generated_outputs(monkeypatch) -> None:  # noq
         "json",
         "studio/implementation-tasks.json",
     )
+    assert options["Reference image"] == (
+        "image",
+        "studio/reference-image/reference-image.png",
+    )
+    assert options["reference-image/reference-image.png"] == (
+        "image",
+        "studio/reference-image/reference-image.png",
+    )
+    assert options["reference-image/reference-image.json"] == (
+        "json",
+        "studio/reference-image/reference-image.json",
+    )
+    assert options["repository/index.html"] == ("code", "repository/index.html")
+    assert options["repository/style.css"] == ("code", "repository/style.css")
+    assert options["repository/game.js"] == ("code", "repository/game.js")
+    assert options["repository/README.md"] == ("markdown", "repository/README.md")
     assert "notes.txt" not in options

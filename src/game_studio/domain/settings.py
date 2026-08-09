@@ -4,6 +4,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from game_studio.config.image_models import (
+    DEFAULT_IMAGE_MODEL_ID,
+    validate_image_model_id,
+)
+
 
 class AppSettings(BaseModel):
     """Persisted local application settings."""
@@ -11,6 +16,11 @@ class AppSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     workspace_root: str = Field(min_length=1, max_length=1000)
+    image_model: str = Field(
+        default=DEFAULT_IMAGE_MODEL_ID,
+        min_length=1,
+        max_length=120,
+    )
 
     @field_validator("workspace_root")
     @classmethod
@@ -23,6 +33,12 @@ class AppSettings(BaseModel):
         if not path.is_absolute():
             raise ValueError("Workspace root must be an absolute path.")
         return str(path)
+
+    @field_validator("image_model")
+    @classmethod
+    def validate_image_model(cls, value: str) -> str:
+        """Validate the configured image model identifier."""
+        return validate_image_model_id(value.strip())
 
 
 class SettingsResult(BaseModel):

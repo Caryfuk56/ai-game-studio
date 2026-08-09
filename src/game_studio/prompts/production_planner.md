@@ -60,7 +60,7 @@ A typical game-development lifecycle may include:
 4. level or content design,
 5. implementation planning,
 6. implementation,
-7. asset production,
+7. visual reference generation when required,
 8. integration,
 9. automated QA,
 10. gameplay review,
@@ -72,10 +72,10 @@ Not every project needs every stage.
 Examples:
 
 * Pong probably does not need a Level Designer.
-* A text adventure may not need an Art Director or asset-generation workflow.
+* A text adventure may not need an Art Director or visual reference workflow.
 * A level-based puzzle game likely needs level design.
 * A visually driven arcade game may require visual direction before implementation.
-* Asset generation may run in parallel with implementation if the technical interfaces are already defined.
+* Visual reference generation may run in parallel with implementation planning only when visual-design.md explicitly requires a generated reference image and the technical interfaces are already defined.
 
 Prefer the simplest valid plan.
 
@@ -354,6 +354,8 @@ implementation-tasks.json
 playable-game-build.md
 qa-results.json
 qa-report.md
+visual-reference.png
+visual-reference.json
 ```
 
 Do not use vague entries such as:
@@ -440,7 +442,7 @@ Avoid unnecessary:
 * backend infrastructure,
 * multiplayer infrastructure,
 * release engineering,
-* asset generation,
+* visual reference generation,
 * level design
 
 unless required by the approved brief.
@@ -492,7 +494,55 @@ visual-design.md
 
 This stage may run in parallel with technical design when both depend only on game design.
 
-Do not require asset generation simply because visual design exists.
+Do not require image generation simply because visual design exists.
+
+Use `visual_reference_workflow` only when `visual-design.md` explicitly requires
+a generated visual reference image for later implementation work.
+
+When you include an `art_director` task that outputs `visual-design.md`, normally
+include a follow-up `visual_reference_workflow` task after it. The workflow is
+allowed to decide that no generated image is required, so this task does not
+force image generation. It creates a safe checkpoint where generated visual
+guidance can be produced if the approved visual design asks for it.
+
+Typical outputs:
+
+```text
+visual-reference.png
+visual-reference.json
+```
+
+Example dependency shape:
+
+```json
+{
+  "id": "T03",
+  "name": "Define visual direction",
+  "recommended_capabilities": ["art_director"],
+  "required_inputs": ["project-brief.md", "game-design.md"],
+  "outputs": ["visual-design.md"],
+  "blocked_by": ["T01"],
+  "blocks": ["T04"],
+  "status": "pending"
+}
+```
+
+```json
+{
+  "id": "T04",
+  "name": "Create visual reference",
+  "recommended_capabilities": ["visual_reference_workflow"],
+  "required_inputs": ["project-brief.md", "game-design.md", "visual-design.md"],
+  "outputs": ["visual-reference.png", "visual-reference.json"],
+  "blocked_by": ["T03"],
+  "blocks": [],
+  "status": "pending"
+}
+```
+
+Do not use the visual reference workflow for games whose visuals can be fully
+implemented with CSS, Canvas primitives, text, or simple existing rendering
+conventions.
 
 ## Level design stage
 

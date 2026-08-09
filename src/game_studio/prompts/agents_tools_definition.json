@@ -101,6 +101,67 @@
       "model_profile": "standard"
     },
     {
+      "name": "graphic_prompt_writer",
+      "type": "agent",
+      "description": "Creates a bounded, provider-ready prompt for a generated visual reference image from the approved visual design and project context.",
+      "relative_path": "graphic_prompt_writer.md",
+      "when_to_use": [
+        "A visual reference workflow has determined that a generated image reference is required."
+      ],
+      "when_not_to_use": [
+        "No generated visual reference is needed or visual-design.md does not exist."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "visual-design.md"
+      ],
+      "outputs": [
+        "graphic-prompt.json"
+      ],
+      "model_profile": "standard"
+    },
+    {
+      "name": "graphic_qa",
+      "type": "agent",
+      "description": "Reviews a generated visual reference image against the approved visual design, image prompt and project constraints.",
+      "relative_path": "graphic_qa.md",
+      "when_to_use": [
+        "A generated visual reference candidate needs semantic visual review."
+      ],
+      "when_not_to_use": [
+        "No generated visual reference candidate exists."
+      ],
+      "inputs": [
+        "visual-design.md",
+        "visual-reference-candidate.png",
+        "graphic-prompt.json"
+      ],
+      "outputs": [
+        "graphic-qa.json"
+      ],
+      "model_profile": "reasoning"
+    },
+    {
+      "name": "visual_reference_workflow",
+      "type": "workflow",
+      "description": "Creates one approved visual reference image when visual-design.md requires generated visual guidance, including prompt writing, image generation, QA, retries and human fallback.",
+      "when_to_use": [
+        "visual-design.md explicitly requires a generated visual reference image for later implementation work."
+      ],
+      "when_not_to_use": [
+        "The game can use CSS, Canvas primitives, text, existing assets or other asset-free rendering."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "game-design.md",
+        "visual-design.md"
+      ],
+      "outputs": [
+        "visual-reference.png",
+        "visual-reference.json"
+      ]
+    },
+    {
       "name": "level_designer",
       "type": "agent",
       "description": "Designs authored levels, maps, encounters, spawn layouts or spatial puzzle structures.",
@@ -207,25 +268,6 @@
       "model_profile": "reasoning"
     },
     {
-      "name": "asset_generation",
-      "type": "workflow",
-      "description": "Creates or processes visual assets requested by the approved visual design.",
-      "relative_path": "workflows/asset_generation.md",
-      "when_to_use": [
-        "visual-design.md explicitly requires generated or processed visual assets."
-      ],
-      "when_not_to_use": [
-        "The game can use CSS, Canvas primitives, text, existing assets or other asset-free rendering."
-      ],
-      "inputs": [
-        "visual-design.md"
-      ],
-      "outputs": [
-        "asset-manifest.json",
-        "generated-assets.md"
-      ]
-    },
-    {
       "name": "git",
       "type": "tool",
       "description": "Performs controlled Git operations inside the game project repository.",
@@ -269,6 +311,23 @@
       ],
       "outputs": [
         "user-facing message with enough execution context for the human to understand what happened and what to do next"
+      ]
+    },
+    {
+      "name": "image_generator",
+      "type": "tool",
+      "description": "Calls the configured Gemini image-generation model for trusted application-provided visual-reference prompts and returns generated image bytes.",
+      "when_to_use": [
+        "The visual reference workflow has a validated image prompt and needs a generated candidate image."
+      ],
+      "when_not_to_use": [
+        "The prompt or output path came from untrusted LLM-controlled filesystem data."
+      ],
+      "capabilities": [
+        "generate_visual_reference_image"
+      ],
+      "outputs": [
+        "visual-reference-candidate.png"
       ]
     }
   ]

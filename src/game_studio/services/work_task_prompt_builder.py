@@ -18,6 +18,7 @@ from game_studio.domain.project import ProjectState
 from game_studio.services.context_summarizer import run_context_summarizer_for_work_task
 from game_studio.services.project_storage import (
     ProjectStorageError,
+    project_binary_exists,
     read_project_document,
 )
 
@@ -126,12 +127,24 @@ def _load_required_artifacts(
     for artifact_name in work_task.required_inputs:
         _validate_artifact_name(artifact_name)
         path = f"studio/{artifact_name}"
-        try:
-            content = read_project_document(project, path)
-        except ProjectStorageError as error:
-            raise WorkTaskPromptBuilderError(
-                f"Required input is missing: {artifact_name}."
-            ) from error
+        if _is_binary_artifact(artifact_name):
+            try:
+                if not project_binary_exists(project, path):
+                    raise WorkTaskPromptBuilderError(
+                        f"Required input is missing: {artifact_name}."
+                    )
+                content = f"{artifact_name} exists at {path}."
+            except ProjectStorageError as error:
+                raise WorkTaskPromptBuilderError(
+                    f"Required input is missing: {artifact_name}."
+                ) from error
+        else:
+            try:
+                content = read_project_document(project, path)
+            except ProjectStorageError as error:
+                raise WorkTaskPromptBuilderError(
+                    f"Required input is missing: {artifact_name}."
+                ) from error
         artifacts.append(
             ContextArtifact(name=artifact_name, path=path, content=content)
         )
@@ -162,3 +175,7 @@ def _validate_artifact_name(name: str) -> None:
         raise WorkTaskPromptBuilderError(
             "Artifact name contains unsupported characters."
         )
+
+
+def _is_binary_artifact(name: str) -> bool:
+    return name.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
