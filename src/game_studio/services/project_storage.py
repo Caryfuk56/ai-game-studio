@@ -197,6 +197,13 @@ def read_project_document(project: ProjectState, relative_path: str) -> str:
         raise ProjectStorageError("Could not read project document.") from error
 
 
+def project_document_exists(project: ProjectState, relative_path: str) -> bool:
+    """Return whether a project-relative document exists."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    return document_path.is_file()
+
+
 def append_project_log(project: ProjectState, log_name: str, content: str) -> None:
     """Append a line to a project log file under logs/."""
     if "/" in log_name or "\\" in log_name or log_name in {"", ".", ".."}:

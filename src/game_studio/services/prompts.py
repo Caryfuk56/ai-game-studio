@@ -6,8 +6,10 @@ from typing import Any
 
 PROMPT_ROOT = Path(__file__).resolve().parents[1] / "prompts"
 KNOWN_PROMPTS = {
+    "context_summarizer.md",
     "project_brief_creator.md",
     "production_planner.md",
+    "task_writer.md",
     "planning/project_plan_reviewer.md",
 }
 KNOWN_JSON_ASSETS = {"agents_tools_definition.json"}

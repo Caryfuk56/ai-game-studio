@@ -3,6 +3,7 @@
 import streamlit as st
 from pydantic import ValidationError
 
+from game_studio.domain.director import WorkTaskSpec
 from game_studio.domain.production_plan import (
     ProductionPlanApprovalStatus,
     ProductionPlanDocument,
@@ -12,9 +13,18 @@ from game_studio.domain.project import (
     BriefApprovalStatus,
     MessageType,
 )
+from game_studio.services.director import start_director_cycle
+from game_studio.services.director_storage import (
+    read_execution_state,
+    read_work_task_registry,
+)
 from game_studio.services.production_planning_workflow import (
     approve_production_plan,
     start_production_planning,
+)
+from game_studio.services.project_storage import (
+    ProjectStorageError,
+    read_project_document,
 )
 from game_studio.services.project_workflow import (
     approve_project_brief,
@@ -84,8 +94,20 @@ def render_project_workspace_page() -> None:
         elif project.production_plan.approval_status == (
             ProductionPlanApprovalStatus.APPROVED.value
         ):
-            if st.button("Start Production"):
-                st.info("Production execution is not implemented in this milestone.")
+            block_reason = _director_start_block_reason(project)
+            if block_reason is not None:
+                st.caption(block_reason)
+            if st.button("Start Production", disabled=block_reason is not None):
+                with st.spinner("Preparing the next production work task..."):
+                    updated = start_director_cycle(
+                        project.project_id,
+                        model_selection=get_model_selection_state(),
+                    )
+                for message in updated.messages:
+                    _render_message(message)
+                if updated.success:
+                    refresh_project_navigation_cache()
+                    st.rerun()
         else:
             if st.button("Approve Production Plan"):
                 updated = approve_production_plan(project.project_id)
@@ -121,6 +143,9 @@ def render_project_workspace_page() -> None:
         st.caption("Brief revision is not available for the current project status.")
         st.button("Accept", disabled=True)
         st.button("Send to Director", disabled=True)
+
+    st.divider()
+    _render_director_state(project)
 
     st.divider()
     st.subheader("Messages")
@@ -173,3 +198,57 @@ def _render_production_plan(raw_json: str | None) -> None:
         st.markdown("#### Review Findings")
         for finding in document.review.findings:
             st.write(f"{finding.severity.value}: {finding.message}")
+
+
+def _render_director_state(project) -> None:  # noqa: ANN001
+    st.subheader("Director")
+    try:
+        execution_state = read_execution_state(project)
+        registry = read_work_task_registry(project)
+    except ProjectStorageError:
+        st.error("Director state could not be read.")
+        return
+
+    if execution_state is None and not registry.tasks:
+        st.info("Production has not started yet.")
+        return
+
+    if execution_state is not None:
+        st.write(f"Status: {execution_state.workflow_status.value}")
+        if execution_state.selected_task_id is not None:
+            st.write(f"Selected task: {execution_state.selected_task_id}")
+        if execution_state.active_work_task_id is not None:
+            st.write(f"Active work task: {execution_state.active_work_task_id}")
+            active_entry = next(
+                (
+                    entry
+                    for entry in registry.tasks
+                    if entry.id == execution_state.active_work_task_id
+                ),
+                None,
+            )
+            if active_entry is not None:
+                st.write(f"Assigned capability: {active_entry.assigned_capability}")
+                st.write(f"Runtime task state: {active_entry.status.value}")
+                st.caption(active_entry.task_file)
+                try:
+                    work_task = WorkTaskSpec.model_validate_json(
+                        read_project_document(project, active_entry.task_file)
+                    )
+                    st.json(work_task.model_dump(mode="json"))
+                except (ProjectStorageError, ValidationError):
+                    st.warning("Work-task document could not be read.")
+
+
+def _director_start_block_reason(project) -> str | None:  # noqa: ANN001
+    try:
+        execution_state = read_execution_state(project)
+    except ProjectStorageError:
+        return "Director state could not be read."
+    if execution_state is None:
+        return None
+    if execution_state.paused:
+        return "Director is paused. Resume production before scheduling work."
+    if execution_state.active_work_task_id is not None:
+        return "A work task is already active."
+    return None

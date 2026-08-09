@@ -78,6 +78,8 @@ def test_project_metadata_and_brief_persist(isolated_storage) -> None:  # noqa: 
     project_storage.write_brief_markdown(project, "# Brief\n")
 
     assert project_storage.read_project_state(project_id).project_id == project_id
+    assert project_storage.project_document_exists(project, "studio/project-brief.md")
+    assert not project_storage.project_document_exists(project, "studio/missing.md")
     assert project_storage.read_project_state(project_id).title == "Moon Orchard"
     assert (
         project_storage.read_project_state(project_id).directory_name == "Moon_Orchard"

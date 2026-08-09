@@ -148,9 +148,26 @@ project messages list; no LLM is used for status text.
 
 Approving the production plan updates project metadata, appends a short
 project-local diary entry under `studio/`, and commits the approved plan with
-the Git message `Approve production plan`. The `Start Production` control is
-shown only after approval, but actual production execution is still out of scope
-for this milestone.
+the Git message `Approve production plan`.
+
+After approval, `Start Production` runs the first Director scheduling cycle. The
+Director is deterministic orchestration code, not an LLM agent. One invocation
+loads the immutable approved `studio/production-plan.json`, initializes or reads
+`studio/execution-state.json`, selects one executable task, writes a detailed
+work-task JSON document under `studio/work-tasks/`, updates the lightweight
+`studio/work-tasks.json` registry, appends a diary entry, informs the user, and
+stops.
+
+The approved production plan is not mutated by runtime scheduling. Production
+task status changes are stored in `studio/execution-state.json`. Director
+scheduling uses only `tasks[].blocked_by` for execution dependencies; milestone
+dependencies are informational for reporting only. Tools such as `git` and
+`messenger` can support a task, but only agent or workflow capabilities can own
+a generated work task.
+
+This milestone prepares work only. It does not execute Game Designer, Technical
+Architect, Code Workflow, QA Workflow, or any other downstream production
+capability.
 
 Project metadata is local JSON storage for a single-user MVP. It is not intended
 for concurrent multi-user editing.

@@ -8,3 +8,5 @@
 - Rename the current intake agent to `project_brief_creator` and keep the future Director workflow explicitly out of scope.
 - Plan the first LangGraph production-planning workflow from an approved Project Brief through reviewed draft, human approval, and approved-plan Git commit.
 - Reuse the existing project message model through a deterministic Messenger helper instead of adding a parallel message system.
+- Plan the first deterministic Director scheduling cycle that prepares one work task from an approved production plan without executing downstream capabilities.
+- Keep approved production plans immutable by adding separate runtime execution state and a lightweight work-task registry.
