@@ -147,11 +147,22 @@ def run_project_planner(
         ValidationError,
         ValueError,
     ) as error:
-        raise ProductionPlannerError(
-            "Project Planner returned invalid structured output: "
-            f"{_sanitize_validation_error(error)}"
-        ) from error
+        raise ProductionPlannerError(_planner_validation_error_text(error)) from error
     return plan
+
+
+def _planner_validation_error_text(error: Exception) -> str:
+    return (
+        "Project Planner returned a production plan that failed deterministic "
+        "validation. What happened: "
+        f"{_sanitize_validation_error(error)} "
+        "Likely cause: the model used a vague workflow resource or a filename "
+        "that the Director cannot read as a project artifact. Fix: regenerate "
+        "the plan with required_inputs and outputs as concrete artifact filenames "
+        "such as project-brief.md, production-plan.json, game-design.md, "
+        "technical-design.md, implementation-tasks.json, playable-game-build.md, "
+        "qa-results.json, or qa-report.md."
+    )
 
 
 def _planner_provider_error_text(error: Exception) -> str:

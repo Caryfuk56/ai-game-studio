@@ -17,6 +17,7 @@ from game_studio.services import project_storage, project_workflow
 from game_studio.services.capability_registry import load_capability_registry
 from game_studio.services.director import (
     collect_selected_context,
+    describe_no_executable_task_reason,
     find_executable_tasks,
     initialize_execution_state,
     resolve_execution_capability,
@@ -246,6 +247,32 @@ def test_required_input_missing_blocks_task(monkeypatch, tmp_path) -> None:  # n
     )
 
     assert executable == []
+
+
+def test_no_executable_task_reason_names_missing_artifact(
+    monkeypatch,
+    tmp_path,
+) -> None:  # noqa: ANN001
+    project = create_production_ready_project(monkeypatch, tmp_path)
+    document = make_document()
+    state = initialize_execution_state(project, document).model_copy(
+        update={
+            "task_statuses": {
+                "T01": RuntimeTaskStatus.COMPLETED,
+                "T02": RuntimeTaskStatus.PENDING,
+            }
+        }
+    )
+
+    reason = describe_no_executable_task_reason(
+        document=document,
+        execution_state=state,
+        work_registry=read_work_task_registry(project),
+        project=project,
+        capability_registry=load_capability_registry(),
+    )
+
+    assert "T02 waits for artifacts: game-design.md" in reason
 
 
 def test_capability_resolution_ignores_tools() -> None:

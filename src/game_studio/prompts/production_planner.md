@@ -338,7 +338,8 @@ Do not introduce parallel execution when tasks modify the same artifact or depen
 
 ## Required inputs
 
-`required_inputs` should reference concrete project artifacts.
+`required_inputs` must reference concrete project artifact filenames that the
+Director can read from `studio/`.
 
 Examples:
 
@@ -349,6 +350,10 @@ game-design.md
 technical-design.md
 visual-design.md
 level-design.md
+implementation-tasks.json
+playable-game-build.md
+qa-results.json
+qa-report.md
 ```
 
 Do not use vague entries such as:
@@ -357,9 +362,15 @@ Do not use vague entries such as:
 previous work
 project context
 all documents
+project repository
+repository
+implementation tasks
+playable game build
 ```
 
 Include only inputs actually required by the task.
+Do not use spaces in artifact names. Use kebab-case or snake_case filenames
+with an extension, such as `playable-game-build.md`.
 
 ## Outputs
 
@@ -372,8 +383,8 @@ game-design.md
 technical-design.md
 visual-design.md
 level-design.md
-implementation tasks
-playable game build
+implementation-tasks.json
+playable-game-build.md
 qa-results.json
 qa-report.md
 ```
@@ -384,6 +395,8 @@ Avoid tasks that produce only vague outcomes such as:
 better game
 improved quality
 analysis
+project repository
+implemented code
 ```
 
 ## Acceptance criteria

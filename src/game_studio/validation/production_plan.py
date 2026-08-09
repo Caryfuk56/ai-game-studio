@@ -1,5 +1,7 @@
 """Deterministic validation for generated production plans."""
 
+import re
+
 from game_studio.domain.capabilities import CapabilityRegistry
 from game_studio.domain.production_plan import ProductionPlan, ProductionTask
 
@@ -73,10 +75,33 @@ def _validate_required_inputs(
 
         ready_tasks.sort(key=lambda task: task.id)
         for task in ready_tasks:
+            _validate_task_artifact_names(task)
             _validate_task_inputs(task, reachable_outputs)
             reachable_outputs.update(task.outputs)
             completed.add(task.id)
             pending.pop(task.id)
+
+
+def _validate_task_artifact_names(task: ProductionTask) -> None:
+    for field_name, artifact_names in (
+        ("required input", task.required_inputs),
+        ("output", task.outputs),
+    ):
+        invalid = [
+            artifact_name
+            for artifact_name in artifact_names
+            if not _is_supported_artifact_name(artifact_name)
+        ]
+        if invalid:
+            raise ProductionPlanValidationError(
+                f"Task {task.id} '{task.name}' uses unsupported {field_name} "
+                f"artifact names: {', '.join(invalid)}. Use concrete project "
+                "artifact filenames such as project-brief.md, game-design.md, "
+                "technical-design.md, implementation-tasks.json, "
+                "playable-game-build.md, qa-results.json, or qa-report.md. "
+                "Do not use vague resources such as project repository, previous "
+                "work, playable game build, or implementation tasks."
+            )
 
 
 def _validate_task_inputs(
@@ -89,7 +114,18 @@ def _validate_task_inputs(
         if required_input not in reachable_outputs
     )
     if missing:
+        available = ", ".join(sorted(reachable_outputs))
         raise ProductionPlanValidationError(
-            f"Task {task.id} references unavailable required inputs: "
-            f"{', '.join(missing)}."
+            f"Task {task.id} '{task.name}' references unavailable required inputs: "
+            f"{', '.join(missing)}. Available artifacts at this point: "
+            f"{available}. Required inputs must be initial project artifacts or "
+            "outputs from earlier reachable tasks."
         )
+
+
+def _is_supported_artifact_name(artifact_name: str) -> bool:
+    if artifact_name in {"", ".", ".."}:
+        return False
+    if "/" in artifact_name or "\\" in artifact_name:
+        return False
+    return re.fullmatch(r"[A-Za-z0-9_.-]+", artifact_name) is not None

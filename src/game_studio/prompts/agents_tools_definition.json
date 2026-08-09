@@ -4,7 +4,7 @@
       "name": "project_planner",
       "type": "agent",
       "description": "Creates the high-level project execution plan from an approved project brief and the available studio capabilities.",
-      "relative_path": "planning/project_planner.md",
+      "relative_path": "production_planner.md",
       "when_to_use": [
         "An approved project brief exists and production-plan.json does not exist."
       ],
@@ -140,7 +140,7 @@
         "level-design.md"
       ],
       "outputs": [
-        "implementation tasks"
+        "implementation-tasks.json"
       ],
       "model_profile": "reasoning"
     },
@@ -156,13 +156,12 @@
         "The task has not been planned or required inputs are missing."
       ],
       "inputs": [
-        "implementation task",
-        "project repository"
+        "implementation-tasks.json",
+        "game-design.md",
+        "technical-design.md"
       ],
       "outputs": [
-        "implemented code",
-        "test results",
-        "review result"
+        "playable-game-build.md"
       ]
     },
     {
@@ -177,13 +176,12 @@
         "The project is not yet runnable."
       ],
       "inputs": [
-        "project repository",
-        "test scenarios"
+        "playable-game-build.md",
+        "implementation-tasks.json"
       ],
       "outputs": [
         "qa-results.json",
-        "logs",
-        "screenshots when applicable"
+        "qa-artifacts.md"
       ]
     },
     {
@@ -223,8 +221,8 @@
         "visual-design.md"
       ],
       "outputs": [
-        "generated assets",
-        "asset manifest"
+        "asset-manifest.json",
+        "generated-assets.md"
       ]
     },
     {
@@ -250,7 +248,7 @@
     {
       "name": "messenger",
       "type": "tool",
-      "description": "Creates consistent user-facing system messages describing workflow progress, required actions, successes, warnings and failures.",
+      "description": "Creates consistent user-facing system messages describing workflow progress, selected agents, model profiles, model names, token or cost data when available, required actions, retryable failures, blocked reasons, successes, warnings and terminal failures.",
       "relative_path": "tools/messenger.md",
       "when_to_use": [
         "The workflow needs to inform the user about progress or request a human action."
@@ -264,10 +262,13 @@
         "warning",
         "error",
         "approval_required",
-        "progress"
+        "progress",
+        "execution_status",
+        "blocked_reason",
+        "model_usage_notice"
       ],
       "outputs": [
-        "user-facing message"
+        "user-facing message with enough execution context for the human to understand what happened and what to do next"
       ]
     }
   ]

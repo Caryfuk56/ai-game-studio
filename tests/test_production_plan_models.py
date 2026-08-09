@@ -57,6 +57,31 @@ def test_invalid_required_input_reference_is_rejected() -> None:
         validate_generated_production_plan(plan, load_capability_registry())
 
 
+def test_vague_required_input_is_rejected_with_debug_detail() -> None:
+    payload = make_production_plan().model_dump()
+    payload["tasks"][1]["required_inputs"] = ["project repository"]
+    plan = type(make_production_plan()).model_validate(payload)
+
+    with pytest.raises(ProductionPlanValidationError) as error:
+        validate_generated_production_plan(plan, load_capability_registry())
+
+    message = str(error.value)
+    assert "project repository" in message
+    assert "unsupported required input artifact names" in message
+    assert "concrete project artifact filenames" in message
+
+
+def test_vague_output_artifact_is_rejected() -> None:
+    payload = make_production_plan().model_dump()
+    payload["tasks"][1]["outputs"] = ["playable game build"]
+    plan = type(make_production_plan()).model_validate(payload)
+
+    with pytest.raises(ProductionPlanValidationError) as error:
+        validate_generated_production_plan(plan, load_capability_registry())
+
+    assert "unsupported output artifact names" in str(error.value)
+
+
 def test_output_from_earlier_task_is_accepted_as_required_input() -> None:
     plan = make_production_plan()
 

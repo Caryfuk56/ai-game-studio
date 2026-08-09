@@ -1,9 +1,17 @@
 """Streamlit project workspace page."""
 
+import json
+
 import streamlit as st
 from pydantic import ValidationError
 
-from game_studio.domain.director import WorkTaskSpec
+from game_studio.domain.director import (
+    DirectorWorkflowStatus,
+    ExecutionState,
+    RuntimeTaskStatus,
+    WorkTaskRegistryEntry,
+    WorkTaskSpec,
+)
 from game_studio.domain.production_plan import (
     ProductionPlanApprovalStatus,
     ProductionPlanDocument,
@@ -31,6 +39,7 @@ from game_studio.services.project_workflow import (
     open_project,
     revise_project_brief,
 )
+from game_studio.services.work_task_execution import execute_work_task
 from game_studio.ui.session import (
     get_model_selection_state,
     get_open_project_id,
@@ -59,19 +68,24 @@ def render_project_workspace_page() -> None:
     st.write(f"Analysis: {project.project_brief.analysis_status.value}")
     st.write(f"Approval: {project.project_brief.approval_status.value}")
 
+    document_options = _document_options(project, result.production_plan_json)
     document, messages = st.columns([1, 3])
     with document:
         st.subheader("Documents")
-        document_options = ["Project brief"]
-        if result.production_plan_json is not None:
-            document_options.append("Production plan")
         selected_document = st.radio(
-            "Document", document_options, label_visibility="collapsed"
+            "Document",
+            list(document_options.keys()),
+            label_visibility="collapsed",
         )
     with messages:
         st.subheader("Selected document")
-        if selected_document == "Production plan":
+        selected_type, selected_path = document_options[selected_document]
+        if selected_type == "production_plan":
             _render_production_plan(result.production_plan_json)
+        elif selected_type == "json" and selected_path is not None:
+            _render_json_document(project, selected_path)
+        elif selected_path is not None:
+            _render_markdown_document(project, selected_path)
         else:
             st.markdown(result.brief_markdown or "_Project brief not found._")
 
@@ -200,6 +214,56 @@ def _render_production_plan(raw_json: str | None) -> None:
             st.write(f"{finding.severity.value}: {finding.message}")
 
 
+def _render_markdown_document(project, relative_path: str) -> None:  # noqa: ANN001
+    try:
+        st.markdown(read_project_document(project, relative_path))
+    except ProjectStorageError:
+        st.warning("Document could not be read.")
+
+
+def _render_json_document(project, relative_path: str) -> None:  # noqa: ANN001
+    try:
+        content = read_project_document(project, relative_path)
+        st.json(json.loads(content))
+    except (ProjectStorageError, json.JSONDecodeError):
+        st.warning("Document could not be read.")
+
+
+def _document_options(
+    project,  # noqa: ANN001
+    production_plan_json: str | None,
+) -> dict[str, tuple[str, str | None]]:
+    options: dict[str, tuple[str, str | None]] = {
+        "Project brief": ("project_brief", None),
+    }
+    if production_plan_json is not None:
+        options["Production plan"] = ("production_plan", None)
+    for output_file in _generated_document_outputs(project):
+        document_type = "json" if output_file.endswith(".json") else "markdown"
+        options[output_file] = (document_type, f"studio/{output_file}")
+    return options
+
+
+def _generated_document_outputs(project) -> list[str]:  # noqa: ANN001
+    try:
+        registry = read_work_task_registry(project)
+    except ProjectStorageError:
+        return []
+    outputs: list[str] = []
+    seen = set()
+    for entry in registry.tasks:
+        for output_file in entry.output_files:
+            if not _is_displayable_output(output_file) or output_file in seen:
+                continue
+            outputs.append(output_file)
+            seen.add(output_file)
+    return outputs
+
+
+def _is_displayable_output(output_file: str) -> bool:
+    return output_file.endswith(".md") or output_file.endswith(".json")
+
+
 def _render_director_state(project) -> None:  # noqa: ANN001
     st.subheader("Director")
     try:
@@ -230,6 +294,13 @@ def _render_director_state(project) -> None:  # noqa: ANN001
             if active_entry is not None:
                 st.write(f"Assigned capability: {active_entry.assigned_capability}")
                 st.write(f"Runtime task state: {active_entry.status.value}")
+                st.write(f"Review attempts: {active_entry.review_attempts}")
+                if active_entry.output_files:
+                    st.write("Outputs: " + ", ".join(active_entry.output_files))
+                if active_entry.last_review is not None:
+                    st.write(f"Last review: {active_entry.last_review.verdict.value}")
+                    for finding in active_entry.last_review.findings:
+                        st.caption(f"{finding.severity.value}: {finding.message}")
                 st.caption(active_entry.task_file)
                 try:
                     work_task = WorkTaskSpec.model_validate_json(
@@ -238,6 +309,28 @@ def _render_director_state(project) -> None:  # noqa: ANN001
                     st.json(work_task.model_dump(mode="json"))
                 except (ProjectStorageError, ValidationError):
                     st.warning("Work-task document could not be read.")
+                block_reason = _work_task_execution_block_reason(
+                    execution_state,
+                    active_entry,
+                )
+                if block_reason is not None:
+                    st.caption(block_reason)
+                if st.button("Execute Work Task", disabled=block_reason is not None):
+                    with st.spinner("Executing active work task..."):
+                        updated = execute_work_task(
+                            project.project_id,
+                            active_entry.id,
+                            model_selection=get_model_selection_state(),
+                        )
+                    for message in updated.messages:
+                        _render_message(message)
+                    if (
+                        updated.success
+                        or updated.status
+                        is DirectorWorkflowStatus.WAITING_FOR_HUMAN_REVIEW
+                    ):
+                        refresh_project_navigation_cache()
+                        st.rerun()
 
 
 def _director_start_block_reason(project) -> str | None:  # noqa: ANN001
@@ -251,4 +344,22 @@ def _director_start_block_reason(project) -> str | None:  # noqa: ANN001
         return "Director is paused. Resume production before scheduling work."
     if execution_state.active_work_task_id is not None:
         return "A work task is already active."
+    return None
+
+
+def _work_task_execution_block_reason(
+    execution_state: ExecutionState,
+    active_entry: WorkTaskRegistryEntry | None,
+) -> str | None:
+    if execution_state.paused:
+        return "Director is paused. Resume production before executing work."
+    if active_entry is None:
+        return "No active work task is available."
+    if execution_state.active_work_task_id != active_entry.id:
+        return "Only the active work task can be executed."
+    if active_entry.status not in {
+        RuntimeTaskStatus.READY,
+        RuntimeTaskStatus.IN_PROGRESS,
+    }:
+        return f"Work task is {active_entry.status.value}."
     return None

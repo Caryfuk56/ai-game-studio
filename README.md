@@ -3,8 +3,10 @@
 Agent Game Studio is a small Streamlit application that will grow into an
 agentic workflow for creating weekend-sized playable games.
 
-The current vertical slice creates persistent local projects and guides the
-first Project Brief through generation, revision, and human approval.
+The current vertical slice creates persistent local projects, guides the first
+Project Brief through approval, creates an approved Production Plan, schedules
+one work task at a time, and can execute compatible analytical design tasks
+through bounded review.
 
 ## Requirements
 
@@ -158,6 +160,24 @@ work-task JSON document under `studio/work-tasks/`, updates the lightweight
 `studio/work-tasks.json` registry, appends a diary entry, informs the user, and
 stops.
 
+The active `studio/work-tasks/*.json` file is then consumed by `Execute Work
+Task`. For compatible analytical agent capabilities from the registry, the
+executor loads exactly the task's required `studio/` artifacts, summarizes only
+when the selected context exceeds the configured threshold, invokes the assigned
+capability through structured output, and writes the generated artifact only to
+the application-controlled path listed in the task's expected outputs.
+
+Generated design artifacts such as `studio/game-design.md` become inputs for
+later tasks. JSON artifacts such as `studio/implementation-tasks.json` are
+validated as JSON before persistence. Runtime execution metadata, including
+review attempts, output filenames, latest review result, and
+waiting-for-human-review state, lives in `studio/work-tasks.json`; source
+production-task status lives in `studio/execution-state.json`. Reviews are
+bounded to three attempts. If a task passes review, the executor completes the
+work task, clears the active task, and invokes one Director scheduling cycle to
+prepare the next unblocked task. If three reviews still request changes, the
+workflow stops for human review instead of preparing more work.
+
 The approved production plan is not mutated by runtime scheduling. Production
 task status changes are stored in `studio/execution-state.json`. Director
 scheduling uses only `tasks[].blocked_by` for execution dependencies; milestone
@@ -165,9 +185,10 @@ dependencies are informational for reporting only. Tools such as `git` and
 `messenger` can support a task, but only agent or workflow capabilities can own
 a generated work task.
 
-This milestone prepares work only. It does not execute Game Designer, Technical
-Architect, Code Workflow, QA Workflow, or any other downstream production
-capability.
+This execution milestone supports registry-defined analytical/design agent
+capabilities that produce one Markdown or JSON artifact. It does not execute
+tool capabilities, workflow capabilities such as Code Workflow or QA Workflow,
+asset generation, Git worktrees, or implementation commands.
 
 Project metadata is local JSON storage for a single-user MVP. It is not intended
 for concurrent multi-user editing.

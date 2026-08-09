@@ -5,7 +5,11 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
-from game_studio.domain.director import ContextSummary, SelectedTaskContext
+from game_studio.domain.director import (
+    ContextSummary,
+    SelectedTaskContext,
+    WorkTaskSpec,
+)
 from game_studio.domain.llm import LlmModelSelection, ModelProfile
 from game_studio.domain.production_plan import ProductionTask
 from game_studio.services.llm import get_model
@@ -88,6 +92,57 @@ def run_context_summarizer(
 
     missing_artifacts = sorted(
         set(production_task.required_inputs) - set(summary.referenced_artifacts)
+    )
+    if missing_artifacts:
+        raise ContextSummarizerError(
+            "Context Summarizer omitted required artifacts: "
+            f"{', '.join(missing_artifacts)}."
+        )
+    return summary
+
+
+def run_context_summarizer_for_work_task(
+    *,
+    selected_context: SelectedTaskContext,
+    work_task: WorkTaskSpec,
+    model_selection: LlmModelSelection | None = None,
+    model_factory: Callable[[ModelProfile], ContextSummarizerModel] | None = None,
+) -> ContextSummary:
+    """Summarize selected context for a prepared work task."""
+    try:
+        model = (
+            model_factory(ModelProfile.CHEAP)
+            if model_factory
+            else get_model(ModelProfile.CHEAP, model_selection)
+        )
+        structured_model = model.with_structured_output(
+            CONTEXT_SUMMARY_LLM_SCHEMA,
+            method="json_schema",
+        )
+        response = structured_model.invoke(
+            "\n\n".join(
+                [
+                    load_prompt("context_summarizer.md"),
+                    "Prepared work task:",
+                    work_task.model_dump_json(indent=2),
+                    "Selected context:",
+                    selected_context.model_dump_json(indent=2),
+                ]
+            )
+        )
+    except Exception as error:
+        raise ContextSummarizerError(_provider_error_text(error)) from error
+    try:
+        raw = RawContextSummary.model_validate(response)
+        summary = ContextSummary.model_validate(raw.model_dump())
+    except ValidationError as error:
+        raise ContextSummarizerError(
+            "Context Summarizer returned invalid structured output: "
+            f"{_sanitize_error(error)}"
+        ) from error
+
+    missing_artifacts = sorted(
+        set(work_task.required_inputs) - set(summary.referenced_artifacts)
     )
     if missing_artifacts:
         raise ContextSummarizerError(
