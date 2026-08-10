@@ -8,6 +8,9 @@ from game_studio.domain.director import (
 )
 from game_studio.domain.llm import LlmModelSelection
 from game_studio.services import messenger
+from game_studio.services.asset_production_workflow import (
+    start_asset_production_workflow,
+)
 from game_studio.services.capability_registry import (
     CapabilityRegistryError,
     load_capability_registry,
@@ -61,6 +64,16 @@ def execute_active_work_task(
         and capability.name == "visual_reference_workflow"
     ):
         return start_visual_reference_workflow(
+            project_id,
+            work_task_id,
+            model_selection=model_selection,
+            capability_registry=registry,
+        )
+    if (
+        capability.type is CapabilityType.WORKFLOW
+        and capability.name == "asset_production_workflow"
+    ):
+        return start_asset_production_workflow(
             project_id,
             work_task_id,
             model_selection=model_selection,

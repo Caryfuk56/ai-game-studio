@@ -12,6 +12,7 @@ from game_studio.services.llm import get_model
 from game_studio.services.prompts import load_prompt
 from game_studio.validation.production_plan import (
     ProductionPlanValidationError,
+    add_asset_production_workflow_task,
     add_visual_reference_workflow_task,
     validate_generated_production_plan,
 )
@@ -143,6 +144,7 @@ def run_project_planner(
         raw_plan = RawProductionPlan.model_validate(response)
         plan = ProductionPlan.model_validate(raw_plan.model_dump())
         plan = add_visual_reference_workflow_task(plan, capability_registry)
+        plan = add_asset_production_workflow_task(plan, capability_registry)
         validate_generated_production_plan(plan, capability_registry)
     except (
         ProductionPlanValidationError,

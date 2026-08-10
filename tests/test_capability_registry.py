@@ -19,6 +19,7 @@ def test_workflow_capability_contracts_use_artifact_names() -> None:
         "code_workflow",
         "qa_workflow",
         "visual_reference_workflow",
+        "asset_production_workflow",
     }
     workflow_terms = [
         term
@@ -40,6 +41,13 @@ def test_visual_reference_capabilities_are_registered() -> None:
     assert "graphic_prompt_writer" in registry.available_names()
     assert "graphic_qa" in registry.available_names()
     assert "image_generator" in registry.available_names()
+
+
+def test_asset_production_capabilities_are_registered() -> None:
+    registry = capability_registry.load_capability_registry()
+
+    assert "asset_task_creator" in registry.available_names()
+    assert "asset_production_workflow" in registry.available_names()
 
 
 def test_duplicate_capability_names_are_rejected() -> None:

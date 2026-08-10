@@ -162,6 +162,46 @@
       ]
     },
     {
+      "name": "asset_task_creator",
+      "type": "agent",
+      "description": "Converts approved visual design, game-design context and optional visual-reference metadata into a validated manifest of individual raster image assets required by the game.",
+      "relative_path": "asset_task_creator.md",
+      "when_to_use": [
+        "Approved visual-design.md exists and the game may require individual generated image assets."
+      ],
+      "when_not_to_use": [
+        "No generated image assets are required or visual elements are implemented with CSS, Canvas primitives, geometry, text, procedural effects or existing reusable visuals."
+      ],
+      "inputs": [
+        "game-design.md",
+        "visual-design.md",
+        "project-brief.md"
+      ],
+      "outputs": [
+        "asset-manifest.json"
+      ],
+      "model_profile": "standard"
+    },
+    {
+      "name": "asset_production_workflow",
+      "type": "workflow",
+      "description": "Creates and executes a validated individual visual asset manifest using approved visual direction, optional visual reference, Graphic Prompt Writer, image generation, Graphic QA, bounded retries and human fallback.",
+      "when_to_use": [
+        "The approved visual design indicates generated raster game assets may be required before implementation."
+      ],
+      "when_not_to_use": [
+        "The game can be implemented with CSS, Canvas primitives, text, procedural visuals or existing assets only."
+      ],
+      "inputs": [
+        "project-brief.md",
+        "game-design.md",
+        "visual-design.md"
+      ],
+      "outputs": [
+        "asset-manifest.json"
+      ]
+    },
+    {
       "name": "level_designer",
       "type": "agent",
       "description": "Designs authored levels, maps, encounters, spawn layouts or spatial puzzle structures.",

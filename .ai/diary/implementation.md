@@ -12,3 +12,5 @@
 - Keep approved production plans immutable by adding separate runtime execution state and a lightweight work-task registry.
 - Plan generic analytical-agent work-task execution and review so prepared task JSON, runtime registry, execution state, generated artifacts, and diary entries are all used by the production process.
 - Keep the execution path bounded to one active work task, three review attempts, immutable production plans, and no unused runtime scratch files.
+- Plan individual visual asset production from an approved visual reference, with a validated asset manifest, sequential image generation, Graphic QA reuse, bounded retries and human fallback.
+- Add a controlled debug plan-insertion path so pre-code-generation test projects can queue asset production without regenerating the whole production plan.

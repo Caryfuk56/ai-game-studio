@@ -22,7 +22,9 @@ from game_studio.services.project_storage import (
     write_project_binary,
     write_project_document,
 )
+from game_studio.validation.production_plan import add_asset_production_workflow_task
 from tests.test_director_service import create_production_ready_project
+from tests.test_production_plan_models import make_visual_reference_to_code_plan
 
 
 def make_binary_artifact_plan() -> ProductionPlan:
@@ -118,3 +120,54 @@ def test_director_schedules_task_with_binary_required_input(
     assert context.artifacts[0].content == (
         "visual-reference.png exists at studio/visual-reference.png."
     )
+
+
+def test_director_schedules_asset_production_when_visual_reference_not_written(
+    monkeypatch,
+    tmp_path,
+) -> None:  # noqa: ANN001
+    project = create_production_ready_project(monkeypatch, tmp_path)
+    registry = load_capability_registry()
+    plan = add_asset_production_workflow_task(
+        make_visual_reference_to_code_plan(),
+        registry,
+    )
+    document = ProductionPlanDocument(
+        review_status=ProductionPlanReviewStatus.APPROVED,
+        approval_status=ProductionPlanApprovalStatus.APPROVED,
+        plan=plan,
+        review=PlanReviewResult(
+            verdict=PlanReviewVerdict.APPROVED,
+            summary="Ready.",
+            findings=[],
+            requested_changes=[],
+        ),
+    )
+    state = initialize_execution_state(project, document).model_copy(
+        update={
+            "task_statuses": {
+                task.id: (
+                    RuntimeTaskStatus.COMPLETED
+                    if task.id in {"T01", "T02", "T03", "T04"}
+                    else RuntimeTaskStatus.PENDING
+                )
+                for task in plan.tasks
+            }
+        }
+    )
+    write_project_document(project, "studio/game-design.md", "# Game Design")
+    write_project_document(project, "studio/visual-design.md", "# Visual Design")
+
+    executable = find_executable_tasks(
+        document=document,
+        execution_state=state,
+        work_registry=read_work_task_registry(project),
+        project=project,
+        capability_registry=registry,
+    )
+
+    assert [
+        task.id
+        for task in executable
+        if "asset_production_workflow" in task.recommended_capabilities
+    ] == ["T06"]

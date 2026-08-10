@@ -12,6 +12,7 @@ KNOWN_PROMPTS = {
     "task_writer.md",
     "graphic_prompt_writer.md",
     "graphic_qa.md",
+    "asset_task_creator.md",
     "planning/project_plan_reviewer.md",
     "visual_asset_requirement.md",
     "work_task_reviewer.md",
