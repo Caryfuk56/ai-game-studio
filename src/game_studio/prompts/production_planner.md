@@ -61,11 +61,12 @@ A typical game-development lifecycle may include:
 5. implementation planning,
 6. implementation,
 7. visual reference generation when required,
-8. integration,
-9. automated QA,
-10. gameplay review,
-11. polish,
-12. final approval.
+8. individual visual asset production when required,
+9. integration,
+10. automated QA,
+11. gameplay review,
+12. polish,
+13. final approval.
 
 Not every project needs every stage.
 
@@ -543,6 +544,40 @@ Example dependency shape:
 Do not use the visual reference workflow for games whose visuals can be fully
 implemented with CSS, Canvas primitives, text, or simple existing rendering
 conventions.
+
+## Individual visual asset production
+
+Use `asset_production_workflow` after `visual_reference_workflow` when generated
+raster game assets may be needed before implementation.
+
+The workflow creates and validates:
+
+```text
+asset-manifest.json
+```
+
+The manifest records individual repository asset files. Do not put repository
+asset paths in production-plan `required_inputs`.
+Do not put `visual-reference.png` or `visual-reference.json` in the
+asset-production task's `required_inputs`; the task dependency on
+`visual_reference_workflow` is the execution ordering contract, and the
+artifacts are optional runtime context.
+
+Conceptual dependency shape:
+
+```text
+Art Director
+    -> Visual Reference
+    -> Asset Production
+    -> Implementation
+```
+
+`asset_production_workflow` can complete with an empty manifest when the approved
+visual design does not require generated image assets. This makes the stage a
+safe checkpoint without forcing every game to create image files.
+
+When implementation must wait for generated assets, make `code_workflow` depend
+on the asset-production task and require `asset-manifest.json`.
 
 ## Level design stage
 

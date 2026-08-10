@@ -204,6 +204,17 @@ def project_document_exists(project: ProjectState, relative_path: str) -> bool:
     return document_path.is_file()
 
 
+def delete_project_document(project: ProjectState, relative_path: str) -> None:
+    """Delete a generated project document under the project workspace."""
+    project_path = read_project_path(project)
+    document_path = _resolve_relative_document_path(project_path, relative_path)
+    try:
+        if document_path.is_file():
+            document_path.unlink()
+    except OSError as error:
+        raise ProjectStorageError("Could not delete project document.") from error
+
+
 def write_project_binary(
     project: ProjectState,
     relative_path: str,

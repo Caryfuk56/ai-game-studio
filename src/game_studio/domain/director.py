@@ -118,7 +118,7 @@ class WorkTaskRegistryEntry(BaseModel):
     status: RuntimeTaskStatus = RuntimeTaskStatus.READY
     task_file: str = Field(min_length=1, max_length=300)
     review_attempts: int = Field(default=0, ge=0, le=20)
-    output_files: list[str] = Field(default_factory=list, max_length=12)
+    output_files: list[str] = Field(default_factory=list, max_length=80)
     last_review: WorkTaskReviewResult | None = None
     last_error: str | None = Field(default=None, max_length=1000)
     created_at: datetime = Field(default_factory=utc_now)

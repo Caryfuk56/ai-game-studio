@@ -12,6 +12,7 @@ from tests.project_fixtures import make_production_plan
 from tests.test_production_plan_models import (
     make_visual_design_plan,
     make_visual_reference_consumer_plan,
+    make_visual_reference_to_code_plan,
 )
 
 
@@ -133,6 +134,30 @@ def test_project_planner_repairs_missing_visual_reference_producer() -> None:
     consumer = next(task for task in plan.tasks if task.id == "T03")
     assert visual_task.id in consumer.blocked_by
     assert consumer.id in visual_task.blocks
+
+
+def test_project_planner_adds_asset_production_before_code_workflow() -> None:
+    registry = load_capability_registry()
+
+    def model_factory(profile: ModelProfile) -> FakeModel:
+        return FakeModel(make_visual_reference_to_code_plan().model_dump())
+
+    plan = run_project_planner(
+        brief_markdown="# Brief",
+        capability_registry=registry,
+        model_factory=model_factory,
+    )
+
+    asset_task = next(
+        task
+        for task in plan.tasks
+        if "asset_production_workflow" in task.recommended_capabilities
+    )
+    code_task = next(
+        task for task in plan.tasks if "code_workflow" in task.recommended_capabilities
+    )
+    assert asset_task.id in code_task.blocked_by
+    assert "asset-manifest.json" in code_task.required_inputs
 
 
 def test_project_planner_validation_error_includes_detail() -> None:

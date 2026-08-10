@@ -35,7 +35,7 @@ class GeminiImageGenerationProvider:
             client = genai.Client(api_key=api_key)
             response = client.interactions.create(
                 model=request.model_id,
-                input=_build_prompt(request),
+                input=_build_input(request),
                 response_format={
                     "image_config": {
                         "aspect_ratio": request.aspect_ratio,
@@ -69,6 +69,25 @@ def _build_prompt(request: ImageGenerationRequest) -> str:
     if request.negative_prompt:
         return (f"{request.prompt}\n\nAvoid: {request.negative_prompt.strip()}").strip()
     return request.prompt
+
+
+def _build_input(request: ImageGenerationRequest) -> Any:
+    prompt = _build_prompt(request)
+    if request.reference_image_bytes is None:
+        if request.reference_required:
+            raise ImageGenerationError(
+                "Image generation requires a visual reference, but no reference "
+                "image was provided."
+            )
+        return prompt
+    return [
+        {"type": "text", "text": prompt},
+        {
+            "type": "image",
+            "data": base64.b64encode(request.reference_image_bytes).decode("utf-8"),
+            "mime_type": request.reference_image_mime_type or "image/png",
+        },
+    ]
 
 
 def _extract_image(response: Any) -> tuple[bytes, str]:

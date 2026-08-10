@@ -22,6 +22,15 @@ from game_studio.domain.project import (
     BriefApprovalStatus,
     MessageType,
 )
+from game_studio.domain.visual_assets import AssetTaskStatus
+from game_studio.services.asset_production_debug import (
+    insert_asset_production_before_code_generation,
+)
+from game_studio.services.asset_production_workflow import (
+    approve_asset_candidate,
+    read_asset_manifest,
+    request_asset_regeneration,
+)
 from game_studio.services.director import start_director_cycle
 from game_studio.services.director_storage import (
     read_execution_state,
@@ -34,6 +43,7 @@ from game_studio.services.production_planning_workflow import (
 from game_studio.services.project_storage import (
     ProjectStorageError,
     project_binary_exists,
+    project_document_exists,
     read_project_binary,
     read_project_document,
 )
@@ -128,6 +138,19 @@ def render_project_workspace_page() -> None:
             if st.button("Start Production", disabled=block_reason is not None):
                 with st.spinner("Preparing the next production work task..."):
                     updated = start_director_cycle(
+                        project.project_id,
+                        model_selection=get_model_selection_state(),
+                    )
+                for message in updated.messages:
+                    _render_message(message)
+                if updated.success:
+                    refresh_project_navigation_cache()
+                    st.rerun()
+            if st.button("Debug: Insert Asset Production Before Game Generation"):
+                with st.spinner(
+                    "Inserting asset production into the production queue..."
+                ):
+                    updated = insert_asset_production_before_code_generation(
                         project.project_id,
                         model_selection=get_model_selection_state(),
                     )
@@ -289,6 +312,26 @@ def _document_options(
         visual_reference_exists = False
     if visual_reference_exists:
         options["visual-reference.png"] = ("image", "studio/visual-reference.png")
+    try:
+        if project_document_exists(project, "studio/asset-manifest.json"):
+            options["Asset manifest"] = ("json", "studio/asset-manifest.json")
+            manifest = read_asset_manifest(project)
+            for asset in manifest.assets:
+                if asset.approved_path:
+                    options[f"{asset.id}: {asset.name}"] = (
+                        "image",
+                        asset.approved_path,
+                    )
+                if (
+                    asset.status is AssetTaskStatus.WAITING_FOR_HUMAN_REVIEW
+                    and asset.latest_candidate_path
+                ):
+                    options[f"{asset.id}: latest candidate"] = (
+                        "image",
+                        asset.latest_candidate_path,
+                    )
+    except (AttributeError, ProjectStorageError):
+        pass
     for output_file in _generated_document_outputs(project):
         output_path = _displayable_output_path(output_file)
         if output_file.endswith(".png"):
@@ -319,7 +362,7 @@ def _generated_document_outputs(project) -> list[str]:  # noqa: ANN001
 
 def _is_displayable_output(output_file: str) -> bool:
     if output_file.startswith("repository/"):
-        return output_file.endswith((".md", ".html", ".css", ".js"))
+        return output_file.endswith((".md", ".html", ".css", ".js", ".png"))
     if output_file.startswith("reference-image/"):
         return output_file.endswith((".md", ".json", ".png"))
     return output_file.endswith((".md", ".json", ".png"))
@@ -388,6 +431,8 @@ def _render_director_state(project) -> None:  # noqa: ANN001
                     st.warning("Work-task document could not be read.")
                 if active_entry.assigned_capability == "visual_reference_workflow":
                     _render_visual_reference_controls(project, active_entry)
+                if active_entry.assigned_capability == "asset_production_workflow":
+                    _render_asset_production_controls(project, active_entry)
                 block_reason = _work_task_execution_block_reason(
                     execution_state,
                     active_entry,
@@ -509,6 +554,81 @@ def _render_visual_reference_controls(
             if updated.success:
                 refresh_project_navigation_cache()
                 st.rerun()
+
+
+def _render_asset_production_controls(
+    project,  # noqa: ANN001
+    active_entry: WorkTaskRegistryEntry,
+) -> None:
+    try:
+        manifest = read_asset_manifest(project)
+    except ProjectStorageError:
+        return
+    st.write(f"Asset manifest status: {manifest.status.value}")
+    st.write(f"Assets: {len(manifest.assets)}")
+    current = next(
+        (
+            asset
+            for asset in manifest.assets
+            if asset.status
+            in {
+                AssetTaskStatus.PENDING,
+                AssetTaskStatus.IN_PROGRESS,
+                AssetTaskStatus.WAITING_FOR_HUMAN_REVIEW,
+            }
+        ),
+        None,
+    )
+    if current is None:
+        return
+    st.write(f"Current asset: {current.id} - {current.name}")
+    st.write(f"Type: {current.type.value}")
+    st.write(f"Output: {current.output_path}")
+    st.write(f"Attempts: {current.attempts}")
+    if current.last_qa_result is not None:
+        st.write(f"Last QA: {current.last_qa_result.verdict.value}")
+        st.caption(current.last_qa_result.summary)
+        for finding in current.last_qa_result.findings:
+            st.caption(f"{finding.severity.value}: {finding.message}")
+    if current.latest_candidate_path:
+        try:
+            st.image(read_project_binary(project, current.latest_candidate_path))
+        except ProjectStorageError:
+            st.warning("Latest asset candidate could not be read.")
+    if (
+        active_entry.status is RuntimeTaskStatus.WAITING_FOR_HUMAN_REVIEW
+        and current.status is AssetTaskStatus.WAITING_FOR_HUMAN_REVIEW
+    ):
+        correction = st.text_area(
+            "Asset correction",
+            key=f"asset-correction-{current.id}",
+        )
+        approve, regenerate = st.columns(2)
+        with approve:
+            if st.button("Approve Asset Candidate"):
+                updated = approve_asset_candidate(
+                    project.project_id,
+                    work_task_id=active_entry.id,
+                    human_correction_prompt=correction or None,
+                    model_selection=get_model_selection_state(),
+                )
+                for message in updated.messages:
+                    _render_message(message)
+                if updated.success:
+                    refresh_project_navigation_cache()
+                    st.rerun()
+        with regenerate:
+            if st.button("Regenerate Asset"):
+                updated = request_asset_regeneration(
+                    project.project_id,
+                    work_task_id=active_entry.id,
+                    human_correction_prompt=correction or "Regenerate this asset.",
+                )
+                for message in updated.messages:
+                    _render_message(message)
+                if updated.success:
+                    refresh_project_navigation_cache()
+                    st.rerun()
 
 
 def _director_start_block_reason(project) -> str | None:  # noqa: ANN001

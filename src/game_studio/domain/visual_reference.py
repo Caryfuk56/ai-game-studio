@@ -93,13 +93,17 @@ class GraphicPromptResult(BaseModel):
 class ImageGenerationRequest(BaseModel):
     """Trusted request for one image-generation attempt."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     model_id: str = Field(min_length=1, max_length=120)
     prompt: str = Field(min_length=1, max_length=6000)
     negative_prompt: str | None = Field(default=None, max_length=2000)
     aspect_ratio: str = Field(default="1:1", max_length=12)
     image_size: str = Field(default="1K", max_length=8)
+    reference_image_bytes: bytes | None = None
+    reference_image_mime_type: str | None = Field(default=None, max_length=80)
+    reference_image_path: str | None = Field(default=None, max_length=300)
+    reference_required: bool = False
 
 
 class ImageGenerationResult(BaseModel):

@@ -12,6 +12,7 @@ from game_studio.domain.production_plan import (
 from game_studio.services.capability_registry import load_capability_registry
 from game_studio.validation.production_plan import (
     ProductionPlanValidationError,
+    add_asset_production_workflow_task,
     add_visual_reference_workflow_task,
     validate_generated_production_plan,
 )
@@ -188,6 +189,30 @@ def test_plain_plan_does_not_gain_visual_reference_workflow() -> None:
     assert augmented == plan
 
 
+def test_asset_production_is_inserted_before_code_workflow() -> None:
+    registry = load_capability_registry()
+    plan = make_visual_reference_to_code_plan()
+
+    augmented = add_asset_production_workflow_task(plan, registry)
+
+    asset_task = next(
+        task
+        for task in augmented.tasks
+        if "asset_production_workflow" in task.recommended_capabilities
+    )
+    code_task = next(
+        task
+        for task in augmented.tasks
+        if "code_workflow" in task.recommended_capabilities
+    )
+    assert asset_task.outputs == ["asset-manifest.json"]
+    assert "visual-reference.png" not in asset_task.required_inputs
+    assert "visual-reference.json" not in asset_task.required_inputs
+    assert asset_task.id in code_task.blocked_by
+    assert "asset-manifest.json" in code_task.required_inputs
+    validate_generated_production_plan(augmented, registry)
+
+
 def make_visual_design_plan() -> ProductionPlan:
     return ProductionPlan(
         project=ProductionPlanProject(
@@ -267,4 +292,55 @@ def make_visual_reference_consumer_plan() -> ProductionPlan:
         ),
     ]
     tasks[1] = tasks[1].model_copy(update={"blocks": ["T03"]})
+    return plan.model_copy(update={"tasks": tasks})
+
+
+def make_visual_reference_to_code_plan() -> ProductionPlan:
+    plan = make_visual_design_plan()
+    visual_reference = ProductionTask(
+        id="T03",
+        name="Create visual reference",
+        description="Create visual-reference.png.",
+        recommended_capabilities=["visual_reference_workflow"],
+        required_inputs=["project-brief.md", "game-design.md", "visual-design.md"],
+        outputs=["visual-reference.png", "visual-reference.json"],
+        acceptance_criteria=["Visual reference exists."],
+        blocked_by=["T02"],
+        blocks=["T04"],
+        milestone="M01",
+        status=ProductionTaskStatus.PENDING,
+    )
+    implementation_tasks = ProductionTask(
+        id="T04",
+        name="Prepare implementation tasks",
+        description="Create implementation-tasks.json.",
+        recommended_capabilities=["task_planner"],
+        required_inputs=["project-brief.md", "game-design.md", "visual-design.md"],
+        outputs=["implementation-tasks.json"],
+        acceptance_criteria=["Implementation tasks exist."],
+        blocked_by=["T03"],
+        blocks=["T05"],
+        milestone="M01",
+        status=ProductionTaskStatus.PENDING,
+    )
+    code_task = ProductionTask(
+        id="T05",
+        name="Implement game",
+        description="Create the playable game.",
+        recommended_capabilities=["code_workflow"],
+        required_inputs=["implementation-tasks.json"],
+        outputs=["playable-game-build.md"],
+        acceptance_criteria=["Playable build exists."],
+        blocked_by=["T04"],
+        blocks=[],
+        milestone="M01",
+        status=ProductionTaskStatus.PENDING,
+    )
+    tasks = [
+        plan.tasks[0],
+        plan.tasks[1].model_copy(update={"blocks": ["T03"]}),
+        visual_reference,
+        implementation_tasks,
+        code_task,
+    ]
     return plan.model_copy(update={"tasks": tasks})
